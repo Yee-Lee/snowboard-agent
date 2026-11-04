@@ -2,34 +2,19 @@
 
 - Updated: 2026-11-04
 - Writer: Designer only
-- Current milestone: M6 Look
-- Current stage: **M6 Look Verify PASS（Accepted）**。正式結果與 evidence locator 見 [`test_spec_M6.md` §5](../test_spec/test_spec_M6.md)。
-- Next owner: USER（選擇下一個 milestone／工作項目）
-- Verified candidate: `0f5185415019105c77bd9d876ed1b525ee7761a7`，Pi run `m6-formal-verify-20261104-01`。
-- Previous accepted baseline: M5 MQTT `8a64165b142942219679960277e03989cc99657b`，證據見 [`test_spec_M5_mqtt.md` §9](../test_spec/test_spec_M5_mqtt.md)。
+- Current milestone: M7 Display UX 完整化
+- Current stage: **M7 Design**。USER 已選擇進入 M7，將未完成的 Display UX discovery 納入 Core M7 設計工作；POC 既有成果作為輸入，不視為已採用的產品契約或完整回交。
+- Next owner: Designer
+- Entry baseline: M6 Look Verify PASS（Accepted），candidate `0f5185415019105c77bd9d876ed1b525ee7761a7`，Pi run `m6-formal-verify-20261104-01`；正式結果見 [`test_spec_M6.md` §5](../test_spec/test_spec_M6.md)。
 
 ## Exact routing
 
 | Owner | 下一步 | 最小讀取範圍 |
 | :--- | :--- | :--- |
-| USER | M6 已完成；選擇下一個 milestone 或交付動作 | [test_spec_M6.md §5](../test_spec/test_spec_M6.md) |
+| Designer | 依 partial return 的採用判定，修訂正式 Display UX 規格及 M7 實作設計；必要的實機觀察直接納入 M7 | [`status/design.md`](design.md)、[`milestones/M7.md` §9](../milestones/M7.md)、[`display_spec.md`](../display_spec.md)；Display repo `978d268` 的 `docs/pm_handoff/DELIVERY-DISPLAY-POC-M7-UX-DISCOVERY-001.md` |
 
-## Accepted candidate identity
+## Boundary
 
-- Candidate SHA: `0f5185415019105c77bd9d876ed1b525ee7761a7`
-- Base SHA: `e4420e6a0ad13bcbd0a5d62c060f0b28ed8b0158`
-- Protected content digest: `b96641a3fde89590ae2034c48fb6bd80cd31d3957be93ed6e7912e3124c0e2f8`
-- Pi checkout: `~/m6-dev-20261101/repo`
-- Product config: `~/m6-dev-20261101/product.local.yaml`
-- Verify run: `~/m6-dev-20261101/verification/m6-formal-verify-20261104-01/`
-- Result: direct V1/V2 fresh run `14 passed in 0.63s`；其餘未受自然回答修正影響的路徑依 USER 指示沿用已接受的同 bytes Pi 證據。
-- Transfer boundary: 2026-11-04 對 candidate 變更的 26 個 protected files 執行 checksum dry-run，Pi checkout 無差異。
-- Candidate 不可改寫；後續修正只能 append 新 commit。
+Display POC partial return 已於 `978d268fe0f068b4fcb674ded1776d5d305f881b` 提交；M7 內容來源為 `4353fbc` 與 `744a4ad`。它提供九類場景草稿、主題 review 工具及首輪 Pi／OLED 播放紀錄；M7D1 未完成，M7D2–M7D6 未執行。Core 的採用與排除判定見 [`status/design.md`](design.md)。實體面板可讀性、閃爍、效能與 lifecycle 的必要檢查在 M7 的 Test Spec／Developer／Verify 階段完成，不等待原 POC 完整包。
 
-## Scope boundary
-
-M6 主線是 Camera → YOLO → 確定性結果整理 → 原 Conversation 接續回答；真相機、YOLO runtime
-與 Audio／Gemma 在 Pi 共存須實測。成功空偵測與 capture／inference 失敗分開處理，只根據本次
-提供的 facts 回答。VLM 兩段式描述是獨立、非阻擋 POC；Wake 與 read／Look 交錯不在本輪。
-
-M6 已完成，照片、模型權重、原始結果與逐張判讀仍維持 private／Git ignored，不納入公開交付。
+M7 仍按 `Design → Test Spec → Developer → Verify` 執行。開發前須固定 `display_spec.md` 的正式版面、圖示、動畫、OLED 保護與資產政策；M7 的 test spec 與工作包在 Design 後形成。候選內容在 Pi 以待提交的相同 bytes 驗證後才能準備 commit。
