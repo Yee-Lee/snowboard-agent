@@ -47,6 +47,12 @@ _DIAGNOSTIC_DIRECTORY: Path | None = None
 _ACTIVE_TIMING_FRAME: Mapping[str, object] = {}
 
 
+def response_schema_for_input(text: str, protocol_version: int) -> dict[str, object]:
+    if protocol_version == 4:
+        return load_m5_response_schema(look_only=is_m5_look_wrapper(text))
+    return load_response_schema()
+
+
 def _timing_mark(stage: str, instant: int | None = None, **counts: int) -> None:
     from sbd.cognition.observability import private_timing
     private_timing(stage, _ACTIVE_TIMING_FRAME,
@@ -351,8 +357,8 @@ class LiteRTRuntime:
             self._active = conversation
         try:
             try:
-                response_format = self._response_format.json(
-                    load_m5_response_schema() if getattr(self, "protocol_version", 3) == 4 else load_response_schema())
+                response_format = self._response_format.json(response_schema_for_input(
+                    text, getattr(self, "protocol_version", 3)))
                 _diagnostic_mark("response_format_selected", kind="json",
                                  response_schema_locator=(M5_RESPONSE_SCHEMA_LOCATOR
                                     if getattr(self, "protocol_version", 3) == 4 else RESPONSE_SCHEMA_LOCATOR))
@@ -412,8 +418,8 @@ class LiteRTRuntime:
             self._active = conversation
         try:
             _timing_mark("response_format_begin")
-            response_format = self._response_format.json(
-                load_m5_response_schema() if getattr(self, "protocol_version", 3) == 4 else load_response_schema())
+            response_format = self._response_format.json(response_schema_for_input(
+                text, getattr(self, "protocol_version", 3)))
             _timing_mark("response_format_end")
 
             def callback(unused_data: Any, chunk_ptr: Any) -> None:

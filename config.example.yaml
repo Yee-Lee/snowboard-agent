@@ -11,7 +11,7 @@ perception:
   timeout_seconds:
     listen: 10.0
     read: 0.5
-    look: 3.0
+    look: 5.0
   default_perceptions: ["listen"]
   listen:
     enabled: true
@@ -39,6 +39,9 @@ perception:
     adapter:
       driver: mock
       model_path: null
+      runtime_python: null
+      child_terminate_timeout_seconds: 2.0
+      child_kill_wait_timeout_seconds: 1.0
 
 cognition:
   reason_timeout_seconds: 30.0
@@ -91,6 +94,7 @@ resource:
       backend.cognition.reasoner.llm: 120.0
       backend.perception.listen.asr: 30.0
       backend.action.speak.tts: 30.0
+      backend.perception.look.vision: 30.0
   stop_timeout_seconds:
     default: 3.0
     by_kind:

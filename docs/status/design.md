@@ -1,19 +1,21 @@
 # Current design status
 
-- Updated: 2026-10-31
+- Updated: 2026-11-03
 - Owner: Designer
 - Scope: M6 Look 的 Camera／YOLO 產品路徑；VLM 為獨立 POC
-- State: **M6 Design POC D1–D5 complete — Test Spec entry open**。M5 MQTT 已 Pi Verify PASS（Accepted）；M6 產品 Verify 尚未執行。
+- State: **M6 Developer convergence complete — Tester Verify entry open**。M5 MQTT 已 Pi Verify PASS（Accepted）；M6 待驗 candidate 以 base SHA、protected content digest 與 Pi checkout 綁定於 `current.md`。
+- 2026-11-03 USER 補定：Look facts 的 positions 使用自然的 `左邊／中間／右邊`，回答依問題運用數量、位置與確定程度，不限定句型或不確定詞；維持全類別 `conf=0.50`。顏色／文字人工問題及已完成的 error／lifecycle 流程不在本次自然回答 follow-up 重測。
+- 2026-11-01 USER 補定：Look 維持 `required=false`（Vision startup 失敗只讓 `look` 不可用）；取消回收後背景重建＋單次 warm-up，下一次 Look 等待計入 5 秒 timeout（model_spec.md §7）。Designer 另依 M6 §2.2.1 schema 決定 Look 輪 validator 同步只接受 speak。
 
 ## M6 設計目標與待固定項
 
 - [M6 §1–§2](../milestones/M6.md) 已定 look-only 流程：原對話選 Look 並播放「我看一下。」後，Look worker 取像、執行 YOLO、整理本次觀察，再由原 Conversation 根據 facts 回答並回 listen；不等待新語音。
-- [M6 §2.2.1](../milestones/M6.md) 固定 object detection 與四欄 Look wrapper，facts 包含名稱、合計數量、逐區位置與較明確／不確定層級；同一 Conversation 的 Look 回答用當輪 schema 限制 `intent=speak`。專屬 instruction 已經 Pi 原 Conversation 探針確認。
+- [M6 §2.2.1](../milestones/M6.md) 固定 object detection 與四欄 Look wrapper，facts 包含名稱、合計數量、逐區位置與較明確／不確定層級；同一 Conversation 的 Look 回答用當輪 schema 與 semantic validator 限制 `intent=speak`。專屬 instruction 已經 Pi 原 Conversation 探針確認。
 - 整理 function 使用模型實際 class、confidence、bounding box，依部署政策篩選與排序，形成有界 facts。空偵測不等於物件不存在；未提供的顏色、文字、身分等屬性不可補造。
 - [model_spec.md §7](../model_spec.md#7-m6-look--yolo26s-design-selection-2026-10-31) 固定 YOLO26s、CPU runtime、80 類範圍、影像邊界、相機 fixture、選框／計數、啟動／Look timeout 與正常等待預算；真相機與完整語音路徑待 V1–V4。
 - Pi 驗收聚焦本次影像與回答的關聯、自動接續、Camera／YOLO 和 Audio／Gemma 共存、capture／inference error、timeout、中斷與 stop 的相關資源釋放。
 - [M6 §3](../milestones/M6.md) 的 Camera＋VLM 描述→原對話 LLM 是獨立、非阻擋 POC；研究結果不自動替換 YOLO 主線。
-- [M6 §5](../milestones/M6.md) 列出 Design 與產品 Verify 分界；D1–D5 完成後交 Tester 撰寫 V1–V4，Developer entry 仍關閉。
+- [M6 §5](../milestones/M6.md) 與 [`test_spec_M6.md`](../test_spec/test_spec_M6.md) 列出產品 Verify 範圍（`M6-V1-01`–`M6-V4-02`）；Developer entry 已開啟。
 
 ## 選型 POC 進度
 
@@ -25,8 +27,9 @@
 
 ## 跨工作站接續
 
-下一位 Tester 依 `current.md` 進入後，讀 M6 §1–§2、§5、model_spec.md §7 及既有 Look
-接面，建立新增功能與受影響回歸的 V1–V4 Test Spec；不能把 POC 當產品 PASS。
+下一位 Tester 依 `current.md` 的 candidate identity 與 Pi checkout 進入，先把 `test_spec_M6.md`
+的舊 positions 字串及 USER 排除項目對齊本次設計，再建立全新的 verification run；不能把 Developer
+convergence 或 POC 當成正式 Verify PASS。
 需要重用本機診斷時，資料位置如下：
 
 - Core checkout 的 Git 忽略目錄 `tests/fixtures/m6_yolo/`：12 張照片、人工標記、YOLO26s

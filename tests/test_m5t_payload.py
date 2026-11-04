@@ -21,7 +21,6 @@ def envelope(intent, text="", name="", message=""):
 @pytest.mark.parametrize("value,source", [
     (envelope("speak", "你好呀！"), "listen"),
     (envelope("end", "再見。"), "listen"),
-    (envelope("end"), "look"),
     (envelope("tool", name="mock.send", message="請幫我拿水"), "listen"),
     (envelope("look"), "listen"),
 ])
@@ -37,6 +36,7 @@ def test_valid_envelopes(value, source):
     (envelope("tool", text="已送", name="mock.send", message="水"), "listen"),
     (envelope("look"), "look"),
     (envelope("tool", name="mock.send", message="水"), "look"),
+    (envelope("end"), "look"),
     (envelope("speak", "話" * 31), "listen"),
     (envelope("speak", "好", message="私訊"), "listen"),
 ])

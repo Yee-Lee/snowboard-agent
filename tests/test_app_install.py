@@ -17,9 +17,10 @@ def inputs(tmp_path, monkeypatch):
     (source / "scripts/run-app.sh").write_text("#!/bin/sh\nexit 0\n")
     for name in ("alpha_product.py", "alpha_oracle.py", "acoustic_supervisor.py",
                  "m5tool_manual.py", "m5mqtt_peer.py", "m5mqtt_read_probe.py",
+                 "m6_manual.py",
                  "run-alpha-pv.py", "run-acoustic-asr.py", "run-manual-debug.py"):
         (source / "scripts" / name).write_text("# packaged experiment instrumentation\n")
-    for name in ("controller", "llm-runtime"):
+    for name in ("controller", "llm-runtime", "vision-runtime"):
         runtime = tmp_path / name
         (runtime / "bin").mkdir(parents=True)
         (runtime / "bin/python").write_text("python")
@@ -59,7 +60,7 @@ def test_install_copies_runtime_assets_and_removes_development_references(inputs
     assert not list(prefix.rglob("__editable__*"))
     assert config.read_bytes() == original
     for name in ("acoustic_supervisor.py", "m5tool_manual.py", "m5mqtt_peer.py",
-                 "m5mqtt_read_probe.py", "run-alpha-pv.py",
+                 "m5mqtt_read_probe.py", "m6_manual.py", "run-alpha-pv.py",
                  "run-acoustic-asr.py", "run-manual-debug.py"):
         assert (prefix / "scripts" / name).read_bytes() == (source / "scripts" / name).read_bytes()
     assert (prefix / "run.sh").stat().st_mode & 0o111
@@ -124,3 +125,24 @@ def test_mqtt_install_rejects_controller_without_paho_before_copy(inputs):
     with pytest.raises(ValueError, match="MQTT_RUNTIME_DEPENDENCY_MISSING"):
         install(*inputs)
     assert not prefix.exists()
+
+
+def test_m6_install_copies_and_rewrites_isolated_vision_runtime(inputs):
+    source, config, python, prefix = inputs
+    raw = yaml.safe_load(config.read_text())
+    model = config.parent / "assets/yolo26s.pt"
+    model.write_bytes(b"vision")
+    raw["cognition"]["llm"]["profile_id"] = "core-m5-tool-001"
+    raw["perception"]["look"] = {"adapter": {
+        "driver": "yolo26s",
+        "runtime_python": str(config.parent / "vision-runtime/bin/python"),
+        "model_path": str(model),
+    }}
+    config.write_text(yaml.safe_dump(raw))
+    install(*inputs)
+    installed = yaml.safe_load((prefix / "config.local.yaml").read_text())
+    vision = installed["perception"]["look"]["adapter"]
+    assert vision["runtime_python"] == str(prefix / "runtimes/vision/bin/python")
+    assert vision["model_path"] == str(prefix / "artifacts/vision/yolo26s.pt")
+    assert (prefix / "runtimes/vision/pyvenv.cfg").is_file()
+    assert (prefix / "artifacts/vision/yolo26s.pt").read_bytes() == b"vision"

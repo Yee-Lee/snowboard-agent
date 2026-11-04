@@ -63,8 +63,11 @@ class ASRConfig:
 
 @dataclass(frozen=True, slots=True)
 class VisionConfig:
-    driver: Literal["mock", "local"] = "mock"
+    driver: Literal["mock", "yolo26s"] = "mock"
     model_path: Path | None = None
+    runtime_python: Path | None = None
+    child_terminate_timeout_seconds: float = 2.0
+    child_kill_wait_timeout_seconds: float = 1.0
 
 @dataclass(frozen=True, slots=True)
 class ListenConfig:

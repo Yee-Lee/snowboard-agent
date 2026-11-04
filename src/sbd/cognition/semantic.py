@@ -112,7 +112,8 @@ def validate_tool_semantic(raw: bytes | str | dict[str, object], *,
         if intent == "speak":
             valid = bool(spoken) and spoken_length(spoken) <= 30 and not name and not message
         elif intent == "end":
-            valid = spoken_length(spoken) <= 30 and not name and not message
+            valid = (source != "look" and spoken_length(spoken) <= 30
+                     and not name and not message)
         elif intent == "tool":
             valid = (source == "listen" and tool_available and not spoken and
                      name == "mock.send" and bool(message) and len(message) <= 40)
@@ -273,7 +274,8 @@ class ResponseSchemaError(ValueError):
         super().__init__("RESPONSE_SCHEMA_IDENTITY_MISMATCH")
 
 
-def load_m5_response_schema(*, repo_root: Path | None = None) -> dict[str, object]:
+def load_m5_response_schema(*, repo_root: Path | None = None,
+                            look_only: bool = False) -> dict[str, object]:
     root = repo_root if repo_root is not None else Path(__file__).resolve().parents[3]
     path = root / M5_RESPONSE_SCHEMA_LOCATOR
     try:
@@ -287,6 +289,8 @@ def load_m5_response_schema(*, repo_root: Path | None = None) -> dict[str, objec
                 set(value["properties"]) != {"intent", "text"} or
                 set(value["required"]) != set(value["properties"])):
             raise ResponseSchemaError()
+        if look_only:
+            value["properties"]["intent"]["enum"] = ["speak"]
         return value
     except (OSError, ValueError, UnicodeError, TypeError, KeyError):
         raise ResponseSchemaError() from None

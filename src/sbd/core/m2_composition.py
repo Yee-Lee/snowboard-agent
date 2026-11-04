@@ -42,7 +42,7 @@ from sbd.input_events.external_message import ExternalMessageSource
 from sbd.input_events.mock import MockButtonInputSource, MockWakeWordInputSource
 from sbd.input_events.button import ButtonInputSource
 from sbd.perception.listen import Listen, make_asr_adapter
-from sbd.perception.look import Look, MockVisionAdapter
+from sbd.perception.look import Look, MockVisionAdapter, Yolo26VisionAdapter
 from sbd.perception.read import Read
 
 
@@ -137,7 +137,13 @@ class M2Composition:
         asr = make_asr_adapter(config.perception.listen.adapter)
         if m5:
             asr._initial_prompt = "遠端連線"
-        vision = MockVisionAdapter()
+        vision = (MockVisionAdapter() if config.perception.look.adapter.driver == "mock" else
+            Yolo26VisionAdapter(
+                runtime_python=config.perception.look.adapter.runtime_python,
+                model_path=config.perception.look.adapter.model_path,
+                terminate_timeout_seconds=config.perception.look.adapter.child_terminate_timeout_seconds,
+                kill_wait_timeout_seconds=config.perception.look.adapter.child_kill_wait_timeout_seconds,
+            ))
         tts = make_tts_adapter(config.action.tts)
         if real:
             observer = CognitionObserver()
@@ -282,6 +288,8 @@ class M2Composition:
         rm.register(ResourceSpec(
             key="backend.perception.look.vision", phase=StartPhase.BACKEND,
             factory=lambda resolver: vision,
+            recoverable=config.perception.look.adapter.driver == "yolo26s",
+            recovery_hook=(vision if config.perception.look.adapter.driver == "yolo26s" else None),
         ))
         rm.register(ResourceSpec(
             key="backend.cognition.reasoner.llm", phase=StartPhase.BACKEND,

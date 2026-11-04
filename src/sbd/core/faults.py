@@ -29,6 +29,8 @@ SAFE_FAULT_SUMMARIES: dict[str, str] = {
     "GPIO_EVENT_READ_FAILED": "GPIO event read failed",
     "LISTEN_UNEXPECTED": "Listen operation failed",
     "LOOK_UNEXPECTED": "Look operation failed",
+    "VISION_BACKEND_FAILED": "Vision backend failed",
+    "VISION_CLEANUP_UNPROVEN": "Vision cleanup unproven",
     "LLM_BACKEND_FAILED": "LLM backend failed",
     "LLM_CLEANUP_UNPROVEN": "LLM cleanup unproven",
     "LLM_OBSERVATION_FAILED": "LLM observation failed",

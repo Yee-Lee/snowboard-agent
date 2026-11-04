@@ -128,6 +128,8 @@ def validate_config(config: 'AppConfig'):
         ("action.tts.child_ready_timeout_seconds", config.action.tts.child_ready_timeout_seconds),
         ("action.tts.child_terminate_timeout_seconds", config.action.tts.child_terminate_timeout_seconds),
         ("action.tts.child_kill_wait_timeout_seconds", config.action.tts.child_kill_wait_timeout_seconds),
+        ("perception.look.adapter.child_terminate_timeout_seconds", config.perception.look.adapter.child_terminate_timeout_seconds),
+        ("perception.look.adapter.child_kill_wait_timeout_seconds", config.perception.look.adapter.child_kill_wait_timeout_seconds),
     ):
         check_timeout(value, name)
 
@@ -259,8 +261,25 @@ def validate_config(config: 'AppConfig'):
     if config.log.rotate_max_bytes > 0 and config.log.rotate_backup_count <= 0:
         raise ConfigValueError("log.rotate_backup_count must be > 0 if rotate_max_bytes > 0")
 
-    # Real drivers require valid paths
-    check_model_path(config.perception.look.adapter.driver, config.perception.look.adapter.model_path, "perception.look.adapter.model_path")
+    # Real drivers require valid paths and the fixed M6 camera/runtime contract.
+    vision = config.perception.look.adapter
+    if vision.driver == "mock":
+        if vision.model_path is not None or vision.runtime_python is not None:
+            raise ConfigValueError("perception.look.adapter mock cannot contain real-only fields")
+    elif vision.driver == "yolo26s":
+        _required_absolute_path(vision.model_path, "perception.look.adapter.model_path")
+        _required_absolute_path(vision.runtime_python, "perception.look.adapter.runtime_python")
+        camera = config.core.camera
+        if (camera.driver != "picamera2" or camera.format != "JPEG"
+                or camera.width != 1640 or camera.height != 1232 or camera.quality != 90):
+            raise ConfigValueError("M6 Vision requires PiCamera JPEG 1640x1232 quality 90")
+        if config.perception.timeout_seconds.look != 5.0:
+            raise ConfigValueError("M6 Vision requires perception.timeout_seconds.look == 5.0")
+        if config.resource.startup_timeout_seconds.by_kind.get(
+                "backend.perception.look.vision") != 30.0:
+            raise ConfigValueError("M6 Vision requires a 30s startup timeout")
+    else:
+        raise ConfigValueError("perception.look.adapter.driver is unsupported")
     _validate_m4b_llm(config)
     _validate_m4a_asr(config.perception.listen.adapter)
     _validate_m4a_tts(config.action.tts)
@@ -379,8 +398,8 @@ def _validate_m4b_llm(config) -> None:
                     config.core.audio.driver != "alsa" or
                     config.perception.listen.adapter.driver != "whispercpp" or
                     config.action.tts.driver != "sherpa_matcha" or
-                    config.core.camera.driver != "mock" or
-                    config.perception.look.adapter.driver != "mock"):
+                    ((config.core.camera.driver, config.perception.look.adapter.driver)
+                     not in {("mock", "mock"), ("picamera2", "yolo26s")})):
                 raise ConfigValueError("M5.tool capability combination is invalid")
             from sbd.cognition.litert_lm.m5_profile import M5ProfileError, load_m5_profile
             try:
