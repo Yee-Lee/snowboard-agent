@@ -1,16 +1,16 @@
 # Display POC agent entry
 
 Snowboard Display POC runs on Raspberry Pi 5 with the physical 128×128 SSD1351 OLED. The accepted M3
-hardware baseline is preserved at tag `display_p4`; current work is the M7 UX discovery requested by Core.
+hardware baseline is preserved at tag `display_p4`; remaining M7 discovery has been replaced by a partial return.
 
 ## Current task
 
-- Active authority: `docs/pm_handoff/REQUEST-DISPLAY-POC-M7-UX-DISCOVERY-001.md`
+- Active authority: `docs/pm_handoff/REQUEST-DISPLAY-POC-M7-PARTIAL-RETURN-002.md`
 - Progress and next action: `docs/poc/milestone_plan.md`
 - Reserved return ID: `DELIVERY-DISPLAY-POC-M7-UX-DISCOVERY-001`
 - Owner: Display POC team
 
-The request is discovery input for later Core M7 Design. It does not authorize this repo to change Core
+The partial return is input to Core M7 Design. It does not authorize this repo to change Core
 architecture, declare M7 accepted, or silently turn excluded features into product requirements.
 
 ## Startup and context
@@ -39,13 +39,14 @@ architecture, declare M7 accepted, or silently turn excluded features into produ
 
 ## Delivery flow
 
-Use the single flow `Discovery design → Test plan → Prototype/measure → Verify → Core delivery`. Do not add
-role sign-offs, candidate authorization files or repeated review gates. Human judgment is retained only where
-the physical OLED must be assessed for readability, flicker, smoothness or product fit.
+The former `Discovery design → Test plan → Prototype/measure → Verify → Core delivery` plan stops at the
+partial return. Do not add role sign-offs, candidate authorization files or repeated review gates. Human
+judgment remains necessary where the physical OLED must be assessed for readability, flicker, smoothness or
+product fit during Core M7.
 
-The final Core-facing package uses the reserved return ID and follows section 6 of the active request. Large
-videos and raw logs remain in approved external custody with neutral locators; the committed delivery contains
-the recommendation, measurements, mappings, limitations and focused findings.
+The Core-facing partial return uses the reserved return ID and follows the active replacement request. Large
+videos and raw logs remain in approved external custody with neutral locators; the committed delivery identifies
+existing artifacts, decisions, measurements, limitations and focused contract questions.
 
 ## Git policy
 

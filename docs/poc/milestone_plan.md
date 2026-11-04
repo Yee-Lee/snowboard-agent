@@ -1,11 +1,31 @@
 # Display POC milestone plan
 
-> Current task: **M7 Display UX discovery — OPEN**
-> Incoming authority: `docs/pm_handoff/REQUEST-DISPLAY-POC-M7-UX-DISCOVERY-001.md`
+> Current task: **M7 partial / early return — ready for Core**
+> Incoming authority: `docs/pm_handoff/REQUEST-DISPLAY-POC-M7-PARTIAL-RETURN-002.md` (replaces the remaining work in `REQUEST-DISPLAY-POC-M7-UX-DISCOVERY-001`)
 > Restored branch/worktree baseline: `display_p4` / `aecf75f45b7117cbc20010f4eb88e45e0cefa14e`
 > Reserved return ID: `DELIVERY-DISPLAY-POC-M7-UX-DISCOVERY-001`
 
-## Active milestone — M7 UX discovery
+## Active milestone — M7 partial return
+
+Core has accepted M6 and entered M7 Design. The replacement request stops unfinished M7D1–M7D6 discovery
+after a concise partial return under the reserved ID. Existing source is `744a4adbacf02db661bfa6917d987f8c1def8b01`
+(including `4353fbc49a54494f05122a65cb6e05c5fe229f73`). [Partial delivery](../pm_handoff/DELIVERY-DISPLAY-POC-M7-UX-DISCOVERY-001.md)
+identifies artifacts, decision status, evidence limits, Core contract questions and remaining Core M7 work.
+No new experiment, visual candidate or original ten-item package is planned.
+
+| Original stage | Status on transfer |
+| --- | --- |
+| M7D1 discovery design | **Incomplete**; nine-scene first pass and review tooling exist. |
+| M7D2–M7D6 full discovery stages | **Uncompleted**; partial return does not complete them. |
+
+Next action: Core M7 Designer reads the Display partial return by its `display` branch commit and path, then
+resolves the listed product and contract choices in Core's own M7 flow. The Display team does not resume the
+original ten-item POC package without a new request.
+
+## Superseded plan — original M7 UX discovery
+
+The following checklist is retained as the historical state at transfer. Its unchecked steps are no longer
+Display-team next actions under the replacement request.
 
 Core has delivered one autonomous discovery request. It is non-blocking input to later M7 Design and may run
 before M6 acceptance; it does not open Core M7 implementation or acceptance.
