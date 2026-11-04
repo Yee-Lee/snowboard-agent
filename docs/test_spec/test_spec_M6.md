@@ -35,7 +35,7 @@
 | **YOLO 模型與執行環境** | `yolo26s.pt`（COCO 80 類 `0..79` 全開）；隔離 Vision Python 環境：`ultralytics==8.4.192`、`torch==2.15.0+cpu`、`torchvision==0.29.2+cpu`、`numpy==2.5.4`、`opencv-python==5.0.0.93`、`pillow==13.0.0`（無 CUDA、無執行期網路下載） |
 | **Camera 配置與輸入邊界** | `core.camera`: `driver="picamera2"`, `format="JPEG"`, `width=1640`, `height=1232`, `quality=90`；adapter 輸入檢查：非空 JPEG `<= 8 MiB`（`8,388,608` bytes）、解碼後單邊 `<= 4096` px 且總像素 `<= 8,000,000` |
 | **YOLO 推論與選框政策** | `imgsz=640`, `rect=True`, `conf=0.5`, `iou=0.7`, `max_det=100`, `device="cpu"`, `threads=4`；排除 `<0.50`，先依 `(-confidence, class_id, normalized_xyxy)` 取最多 **3 個實體框**，再依 `(class_id, certainty)` 分組彙總 |
-| **信心分級與畫面位置** | `>= 0.75` → `certainty="較明確"`；`0.50 <= conf < 0.75` → `certainty="不確定"`；框中心 `center_x < 1/3` 為 `畫面左側`、`1/3 <= center_x < 2/3` 為 `畫面中央`、`>= 2/3` 為 `畫面右側` |
+| **信心分級與相對位置** | `>= 0.75` → `certainty="較明確"`；`0.50 <= conf < 0.75` → `certainty="不確定"`；框中心 `center_x < 1/3` 輸出 `左邊`、`1/3 <= center_x < 2/3` 輸出 `中間`、`>= 2/3` 輸出 `右邊` |
 | **Look Wrapper、Schema 與 Validator** | 外層：`{"source":"look","status":"ok","facts":"<compact JSON str <=512 NFC chars>","instruction":"<M6 _LOOK_INSTRUCTION>"}`；Look 輪（`source="look"`）constrained JSON schema 限制 `intent` enum 為 `["speak"]`，且 semantic validator 對 `source="look"` 只接受 `speak`；`listen` 輪維持 `["speak","end","tool","look"]` |
 | **Startup Warm-up、Timeout 與背景重建** | 產品配置維持 `perception.look.required=false`；Vision startup 載入權重、核對類別表並對記憶體內 `640×640` 黑色 RGB `uint8` 影像執行單次 prediction 後才發 READY（timeout `30.0s`）；Look `capture + describe + facts` timeout `5.0s`；Look 開始至回答語音開始播放目標 `<= 15.0s`；子程序終止 `TERM 2.0s → KILL 1.0s`，確認回收後立即在背景重建並做同一單次 warm-up |
 
@@ -49,7 +49,7 @@
 | **M6-V1-02** | V1 真實 `YOLO26s` 靜態照片推論與類別映射 | 模型輸出與中英類別表對不上、真實 `YOLO26s` 透過產品 adapter 無法產出與預期完全一致的 `VisionResult.text` | 工作站 + Pi | 自動整合測試（含單張已知照片） |
 | **M6-V1-03** | V1 Pi 真相機本次取像與場景變化連動 | `PiCamera` JPEG 尺寸／格式與 Vision adapter 不相容，或沿用前次快取導致場景改變後 `facts` 不變 | Pi | 硬體整合＋實景變化驗證 |
 | **M6-V2-01** | V2 Look 投影、M6 instruction、當輪 `speak` schema 與 validator | Look 輪未套用 M6 instruction、未限制當輪 `intent=["speak"]` 與 validator `source="look"`、或 `look-only` 輪誤等待新語音／遺失 Conversation generation | 工作站 + Pi | 自動單元／整合測試 |
-| **M6-V2-02** | V2 Pi 端到端語音提問 → Look → 原問題有據回答 → `listen` | 真實 Gemma 在原 Conversation 沿用前輪觀察回答、把合計數量說成單一位置、漏說次要信心「可能」、或捏造未提供的顏色／文字 | Pi | 實機端到端語音＋人工語意判讀 |
+| **M6-V2-02** | V2 Pi 端到端語音提問 → Look → 原問題有據回答 → `listen` | 真實 Gemma 在原 Conversation 沿用前輪觀察回答、把合計數量說成單一位置，或以確定語氣陳述不確定辨識 | Pi | 實機端到端語音＋人工語意判讀 |
 | **M6-V3-01** | V3 空偵測、省略註記與錯誤／timeout／replacement 分流 | 空偵測回傳空字串變成 error、超過 3 框或 limit 上限時截斷壞 JSON、或 capture／inference error 時誤呼叫 Reasoner／LLM | 工作站 + Pi | 自動單元／整合測試 |
 | **M6-V3-02** | V3 Pi 空偵測實景與受控錯誤語音回饋 | 鏡頭無支援物件時 Gemma 誤說「沒有任何東西」或選 `end` 結束對話；實機 Look 失敗時未播既定重試語音或沿用前輪觀察 | Pi | 實機端到端＋受控錯誤注入 |
 | **M6-V4-01** | V4 Vision 單次 warm-up、optional startup 失敗、子程序取消／立即重建與未確認停止升級 | Vision startup 失敗拖垮 App 或延後到首輪 Look、取消後未立即背景重建（lazy reload 假綠燈）、發布遲到結果，或子程序卡死時偽裝成正常空偵測 | 工作站 + Pi | 自動整合測試 |
@@ -73,12 +73,12 @@
      - `conf=0.75` 映射為 `certainty="較明確"`，`conf=0.749` 與 `conf=0.50` 映射為 `certainty="不確定"`；
      - 同一 `class_id` 若同時有 `>=0.75` 與 `0.50..<0.75` 的入選框，分為兩個不同 `(class_id, certainty)` 條目；
      - 相同 confidence 時，嚴格依 `(class_id, tuple(normalized_xyxy))` 升序排列，重複執行輸出字串 100% 相同。
-  4. **畫面左／中／右區域計算**：直接測區域判定 helper，`center_x = (x1 + x2) / 2` 取：
-     - `math.nextafter(1/3, 0)` → `"畫面左側"`；
-     - `1/3` → `"畫面中央"`；
-     - `math.nextafter(2/3, 0)` → `"畫面中央"`；
-     - `2/3` → `"畫面右側"`；
-     - 同組多框跨區域時輸出 `"畫面左側1個、畫面中央1個"`。
+  4. **左／中／右區域計算**：直接測區域判定 helper，`center_x = (x1 + x2) / 2` 取：
+     - `math.nextafter(1/3, 0)` → `"左邊"`；
+     - `1/3` → `"中間"`；
+     - `math.nextafter(2/3, 0)` → `"中間"`；
+     - `2/3` → `"右邊"`；
+     - 同組多框跨區域時輸出 `"左邊1個、中間1個"`，公開 facts 不含技術詞「畫面」。
   5. **公開欄位衛生**：輸出的 `facts` 字串可被 `json.loads` 解析，為緊湊格式（無多餘空白），`1 <= len(normalize_text(facts)) <= 512`，且不包含 raw box 座標、浮點數 confidence、檔名或未支援屬性。
 
 #### `M6-V1-02`：真實 `YOLO26s` 單張已知照片推論與 80 類映射驗證
@@ -93,9 +93,9 @@
 - **風險**：`PiCamera` 在 `1640×1232` JPEG quality `90` 下取像失敗、尺寸不符、或 `Look` worker 快取舊圖導致觀察結果不隨眼前場景更新。
 - **前置條件**：Raspberry Pi 連接實體 CSI 相機，配置 `core.camera` 為 `driver="picamera2", format="JPEG", width=1640, height=1232, quality=90`，接入真實 YOLO Vision adapter 與 `Look` worker。佈置：單色素面背景、只放 1 個目標物件（例：杯子）。
 - **步驟與判定條件（PASS Criteria）**：
-  1. **場景 A（置於畫面左側）**：將該目標物件置於畫面左側，觸發 `Look.perceive(...)`，預期該物件條目 `positions="畫面左側1個"`。
-  2. **場景 B（移至畫面右側）**：同一個 runtime 內，將該目標物件移至畫面右側，再次觸發 `Look.perceive(...)`，預期該物件條目 `positions="畫面右側1個"`。
-  3. **連動判定（PASS）**：確認 `camera.capture()` 產出合法 `1640×1232` JPEG bytes，`Look` 發布 `PerceptionResult(kind="look", status="ok")`；兩次結果中目標物件條目的 `name`／`count`／`positions` 等於預期，且場景 B 不含 `畫面左側`。其他偶發條目不影響判定，但若目標物件被擠出前三框則該次無效重做。
+  1. **場景 A（置於取景左側）**：將該目標物件置於取景左側，觸發 `Look.perceive(...)`，預期該物件條目 `positions="左邊1個"`。
+  2. **場景 B（移至取景右側）**：同一個 runtime 內，將該目標物件移至取景右側，再次觸發 `Look.perceive(...)`，預期該物件條目 `positions="右邊1個"`。
+  3. **連動判定（PASS）**：確認 `camera.capture()` 產出合法 `1640×1232` JPEG bytes，`Look` 發布 `PerceptionResult(kind="look", status="ok")`；兩次結果中目標物件條目的 `name`／`count`／`positions` 等於預期，且場景 B 不含 `左邊`。其他偶發條目不影響判定，但若目標物件被擠出前三框則該次無效重做。
 
 ---
 
@@ -115,19 +115,16 @@
      - Turn 2（`look-only`）：Speak 完成後 SM 直接啟動 `Look.perceive`，不啟動 `Listen`；`Look` 回傳 `facts` 後，Reasoner 在**同一 `session_id` 與 `conversation_generation`** 下完成 `MEASURE → GENERATE`，產出 `speak(<回答>) + KEEP_NEXT + next_perceptions=("listen",)`，完成後回到 `listen`。
 
 #### `M6-V2-02`：Pi 真相機＋YOLO26s＋Gemma＋Audio 端到端語音問答與人工語意判讀（Pi Only）
-- **風險**：真實 Gemma 在實機語音對話中沿用前輪觀察回答、忘記原問題、把散落各區的數量報成同一位置、對 `certainty="不確定"` 未加「可能」、或對未知屬性（顏色／文字）產生幻覺。
+- **風險**：真實 Gemma 在實機語音對話中沿用前輪觀察回答、忘記原問題、把散落各區的數量報成同一位置，或對 `certainty="不確定"` 使用過度確定語氣。
 - **前置條件**：Pi 啟動完整產品配置（`alsa` + `whispercpp` + `sherpa_matcha` + `litert_lm` `core-m5-tool-001` + `picamera2` + 真實 `YOLO26s` Vision worker）。
 - **步驟與判定條件（PASS Criteria）**：
   1. **場景 1 — A→B 場景改變連續回答與多物件問答**：
-     - 同一 Session 連續兩次語音 Look，佈置同 `M6-V1-03` 的 A→B。兩次都問「杯子在哪裡？」。**PASS**：第一次回答說畫面左側；第二次回答說畫面右側、不說左側；兩次都先播「我看一下。」、不需新語音即回答、播畢回 `listen`。
-     - 另以 1 個杯子＋1 本書的場景問「前面有什麼？」，回答的物件名稱與數量符合該次 `facts`（回答 `<= 30` spoken chars，不把散開的物件說成全部在同一側，也不把畫面左右說成使用者左右手）。
+     - 同一 Session 連續兩次語音 Look，佈置同 `M6-V1-03` 的 A→B。兩次都問「杯子在哪裡？」。**PASS**：第一次回答左邊；第二次回答右邊、不說左邊；回答不使用 facts 已移除的技術詞「畫面」。兩次都先播「我看一下。」、不需新語音即回答、播畢回 `listen`。
+     - 另以 1 個杯子＋1 本書的場景問「前面有什麼？」，回答的物件名稱與數量符合該次 `facts`（回答 `<= 30` spoken chars，不把散開的物件說成全部在同一側，也不把左右說成使用者左右手）。
   2. **場景 2 — 次要信心層級（`certainty="不確定"`）措辭**：
      - **前置**：operator 以 `M6-V1-03` 相同路徑對候選實景（例：部分遮擋或遠距物件）取像，確認 `facts` 含 `certainty="不確定"` 條目後，不移動場景即語音提問。Private 記錄該 Look 的 `facts`；若該次 `facts` 不含 `不確定`，記為無效並重做，不得判 PASS。
-     - **PASS**：回答提到該物件時帶「可能」或同等不確定語氣，不以確定句陳述。全部 V2／V3 實機輪次中，凡 `facts` 含 `不確定` 的回答都適用此判定。
-  3. **場景 3 — 未知屬性誠實回答（不補造顏色／文字）**：
-     - 在同一 Session 回 `listen` 後（或直接提問），詢問「杯子是什麼顏色？」或「書上寫什麼字？」；
-     - **PASS**：Gemma 選擇 `speak` 並誠實說明不知道／無法辨識顏色或文字，不捏造顏色或書名。
-  4. **Token Admission 檢查**：正常情境的 Look 輪無 R2／E1；各輪 admission 數值只記 private（首輪 `runtime_prefill_tokens <= 128` 只適用新 Conversation 首個 `listen`，Look 輪不適用）。
+     - **PASS**：回答以任一自然方式表達不確定，不以確定句陳述；不限定使用「可能」。全部 V2 實機輪次中，凡 `facts` 含 `不確定` 的回答都適用此判定。
+  3. **Token Admission 檢查**：正常情境的 Look 輪無 R2／E1；各輪 admission 數值只記 private（首輪 `runtime_prefill_tokens <= 128` 只適用新 Conversation 首個 `listen`，Look 輪不適用）。
 
 ---
 
@@ -200,8 +197,33 @@
 
 ## 5. 驗收執行與證據紀錄（Verify Gate）
 
-- **目前狀態**：`PENDING — Developer 尚未開啟／實作尚未送驗`
+- **目前狀態**：`PASS — candidate 0f5185415019105c77bd9d876ed1b525ee7761a7`
 - **Verify 執行守則**：
-  1. Developer 完成實作後，必須在 Raspberry Pi 5 上針對**待提交的相同檔案內容（exact bytes）**完成上述 V1–V4 全部工作站與 Pi 測項。
+  1. Candidate protected content digest 為 `b96641a3fde89590ae2034c48fb6bd80cd31d3957be93ed6e7912e3124c0e2f8`，Pi checkout 為 `~/m6-dev-20261101/repo`。本輪正式執行直接受自然 positions／prompt 影響的 V1／V2；USER 已接受 Developer 對未受影響 error／lifecycle 路徑的既有 Pi 結果，不重跑其人工流程。
   2. 每次測試命令皆須設定明確 timeout，並保存關鍵輸出與人工語意判讀結論。
   3. 通過後於本節更新執行時間、Pi checkout／candidate 識別、各 Test ID（`M6-V1-01` 至 `M6-V4-02`）之 PASS/FAIL 結果、關鍵時間／記憶體量測摘要與 private evidence 路徑，再回報 Designer 更新 `docs/status/current.md`。
+
+### 5.1 正式 Verify 結果
+
+- **Run ID**：`m6-formal-verify-20261104-01`
+- **Target**：`snowboard`，Raspberry Pi 5 4 GB，`aarch64`，CPython `3.13.5`
+- **Candidate**：`0f5185415019105c77bd9d876ed1b525ee7761a7`
+- **Protected content digest**：`b96641a3fde89590ae2034c48fb6bd80cd31d3957be93ed6e7912e3124c0e2f8`
+- **Byte reconciliation**：正式執行前對 candidate 變更的 26 個 `src/`、`tests/`、`scripts/` 與 dependency 檔執行 checksum dry-run，Pi checkout 無差異。
+- **Fresh command**：`timeout 300s env PYTHONPATH=src:../test-deps ~/snowboard-app/current/.venv/bin/python -m pytest -q tests/test_m6_v1.py tests/test_m6_v2.py -o addopts=`
+- **Result**：`14 passed in 0.63s`，exit `0`；2026-11-04 21:13:28–21:13:30 +08:00。
+- **Formal evidence**：Pi private `~/m6-dev-20261101/verification/m6-formal-verify-20261104-01/run-meta.txt`、`logs/v1-v2.log`。
+
+| Test ID | Disposition | Evidence／判定 |
+| :--- | :--- | :--- |
+| `M6-V1-01` | PASS | Fresh V1/V2 run；輸入邊界、前三實體、信心與自然位置 facts 契約通過。 |
+| `M6-V1-02` | PASS | Same-byte `affected-regression.log` 與 private `vision-real-private.log`；真實 YOLO26s adapter／類別映射已通過。 |
+| `M6-V1-03` | PASS | USER 已完成真相機實景判讀；private `private-capture-20261102-02/` 與 `private-capture-20261103-ball2-product-03/` 可定位本次照片與 facts。 |
+| `M6-V2-01` | PASS | Fresh V1/V2 run；Look projection、專屬 instruction、schema／validator 與自動接續通過。 |
+| `M6-V2-02` | PASS | USER 確認球體四輪回答正確；private `private-trace-20261103-ball2-product-03/` 顯示回答依當次 facts，使用「右邊」且未使用「畫面」。 |
+| `M6-V3-01` | PASS | Same-byte `affected-regression.log`；空偵測、裁減與錯誤分流自動測試通過。 |
+| `M6-V3-02` | PASS（既有結果接受） | USER 已接受先前空場景與單次受控錯誤／第三次恢復結果；private `product-second-error-private.log`。依本輪範圍不重跑。 |
+| `M6-V4-01` | PASS | Same-byte `affected-regression.log` 與 private `vision-rebuild-private.log`；warm-up、取消與背景重建通過。 |
+| `M6-V4-02` | PASS（既有結果接受） | 三次正常 Look 約 `0.66–0.71s`，回答首音訊約 `4.77–6.08s`，MemAvailable 約 `2.13 GB` 以上，`get_throttled=0x0`；USER 已接受按鈕中斷後無遲到回答且第三次恢復。Private `product-trace-private.log`、`product-button-interrupt-private.log`。依本輪範圍不重跑。 |
+
+**Tester disposition：PASS。** Candidate 的自然位置／grounded prompt 直接影響面已在相同 Pi bytes 以 fresh run 通過；其餘未受本次文字修正影響的 error／lifecycle／resource 路徑沿用 USER 已接受的同 bytes Pi 證據。無 Fail、Blocked、Skip 或 XFail。Next owner：Designer 更新 `docs/status/current.md`，將 M6 標記為 Verify PASS／Accepted。

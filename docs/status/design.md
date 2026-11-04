@@ -3,7 +3,7 @@
 - Updated: 2026-11-03
 - Owner: Designer
 - Scope: M6 Look 的 Camera／YOLO 產品路徑；VLM 為獨立 POC
-- State: **M6 Developer convergence complete — Tester Verify entry open**。M5 MQTT 已 Pi Verify PASS（Accepted）；M6 待驗 candidate 以 base SHA、protected content digest 與 Pi checkout 綁定於 `current.md`。
+- State: **M6 Look Verify PASS（Accepted）**。Candidate `0f5185415019105c77bd9d876ed1b525ee7761a7` 已於 Pi run `m6-formal-verify-20261104-01` 完成正式驗證；結果見 [`test_spec_M6.md` §5](../test_spec/test_spec_M6.md)。
 - 2026-11-03 USER 補定：Look facts 的 positions 使用自然的 `左邊／中間／右邊`，回答依問題運用數量、位置與確定程度，不限定句型或不確定詞；維持全類別 `conf=0.50`。顏色／文字人工問題及已完成的 error／lifecycle 流程不在本次自然回答 follow-up 重測。
 - 2026-11-01 USER 補定：Look 維持 `required=false`（Vision startup 失敗只讓 `look` 不可用）；取消回收後背景重建＋單次 warm-up，下一次 Look 等待計入 5 秒 timeout（model_spec.md §7）。Designer 另依 M6 §2.2.1 schema 決定 Look 輪 validator 同步只接受 speak。
 
@@ -27,9 +27,8 @@
 
 ## 跨工作站接續
 
-下一位 Tester 依 `current.md` 的 candidate identity 與 Pi checkout 進入，先把 `test_spec_M6.md`
-的舊 positions 字串及 USER 排除項目對齊本次設計，再建立全新的 verification run；不能把 Developer
-convergence 或 POC 當成正式 Verify PASS。
+M6 已由 Tester 對相同 candidate bytes 完成正式 Verify 並判定 PASS；下列 private 資料只供未來
+問題診斷或研究重現，不是待完成 gate。
 需要重用本機診斷時，資料位置如下：
 
 - Core checkout 的 Git 忽略目錄 `tests/fixtures/m6_yolo/`：12 張照片、人工標記、YOLO26s
