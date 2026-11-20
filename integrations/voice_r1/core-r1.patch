@@ -1,0 +1,225 @@
+--- a/src/sbd/core/config/models.py
++++ b/src/sbd/core/config/models.py
+@@ -125,6 +125,7 @@
+     child_ready_timeout_seconds: float = 30.0
+     child_terminate_timeout_seconds: float = 5.0
+     child_kill_wait_timeout_seconds: float = 2.0
++    voice_profile: Literal["baseline", "r1"] = "baseline"
+ 
+ @dataclass(frozen=True, slots=True)
+ class ActionConfig:
+--- a/src/sbd/core/config/validate.py
++++ b/src/sbd/core/config/validate.py
+@@ -428,6 +428,10 @@
+ 
+ def _validate_m4a_tts(tts) -> None:
+     path = "action.tts"
++    if tts.voice_profile not in {"baseline", "r1"}:
++        raise ConfigValueError(f"{path}.voice_profile is unsupported")
++    if tts.driver in {"mock", "null"} and tts.voice_profile != "baseline":
++        raise ConfigValueError(f"{path}.voice_profile requires real TTS")
+     real_fields = (
+         tts.engine_name, tts.model_path, tts.vocoder_path, tts.runtime_python,
+         tts.artifact_lock_path, tts.voice_id, tts.native_sample_rate,
+@@ -441,7 +445,7 @@
+         raise ConfigValueError(f"{path}.driver is unsupported: {tts.driver}")
+     exact = {
+         "engine_name": "sherpa-onnx-1.13.5-matcha",
+-        "voice_id": "matcha-zh-en-default-sid-0",
++        "voice_id": "matcha-r1-sid-0" if tts.voice_profile == "r1" else "matcha-zh-en-default-sid-0",
+         "native_sample_rate": 16000,
+         "native_channels": 1,
+         "native_sample_format": "s16_le",
+@@ -450,7 +454,12 @@
+         if getattr(tts, field) != expected:
+             raise ConfigValueError(f"{path}.{field} must be {expected!r}")
+     _required_absolute_path(tts.model_path, f"{path}.model_path", directory=True)
+-    for field in ("vocoder_path", "runtime_python", "artifact_lock_path"):
++    fields = ("vocoder_path", "runtime_python")
++    if tts.voice_profile == "baseline":
++        fields += ("artifact_lock_path",)
++    elif tts.artifact_lock_path is not None:
++        raise ConfigValueError(f"{path}.artifact_lock_path must be null for the R1 profile")
++    for field in fields:
+         _required_absolute_path(getattr(tts, field), f"{path}.{field}")
+ 
+ 
+--- a/src/sbd/action/speak/__init__.py
++++ b/src/sbd/action/speak/__init__.py
+@@ -11,6 +11,15 @@
+     if cfg.driver == "null":
+         return NullTTSAdapter()
+     if cfg.driver == "sherpa_matcha":
++        if cfg.voice_profile == "r1":
++            from .matcha.adapter import MatchaTTSAdapter
++            assert cfg.model_path and cfg.vocoder_path and cfg.runtime_python
++            for name in ("model-steps-6.onnx", "lexicon.txt", "tokens.txt", "phone-zh.fst", "date-zh.fst", "number-zh.fst"):
++                if not (cfg.model_path / name).is_file():
++                    raise ValueError(f"R1 asset missing: {name}")
++            if not (cfg.model_path / "espeak-ng-data").is_dir() or not cfg.vocoder_path.is_file() or not cfg.runtime_python.is_file():
++                raise ValueError("R1 runtime or vocoder assets are missing")
++            return MatchaTTSAdapter(cfg, lock=None)
+         from sbd.adaptor.audio_lock import AudioArtifactLock
+ 
+         assert cfg.artifact_lock_path is not None
+--- a/src/sbd/action/speak/matcha/adapter.py
++++ b/src/sbd/action/speak/matcha/adapter.py
+@@ -75,7 +75,7 @@
+         self,
+         config: TTSConfig,
+         *,
+-        lock: AudioArtifactLock,
++        lock: AudioArtifactLock | None,
+         child_factory: Callable[[], _Child] | None = None,
+         fault_injector: DeterministicFaultInjector | None = None,
+     ) -> None:
+@@ -98,7 +98,20 @@
+ 
+     def _default_child(self) -> FramedProcess:
+         config = self._config
+-        assert config.runtime_python and config.model_path and config.vocoder_path and config.artifact_lock_path
++        assert config.runtime_python and config.model_path and config.vocoder_path
++        if config.voice_profile == "r1":
++            worker = Path(__file__).with_name("worker.py")
++            def r1_argv(workdir: Path) -> list[str]:
++                return [str(config.runtime_python), str(worker),
++                    "--model-dir", str(config.model_path), "--vocoder", str(config.vocoder_path),
++                    "--voice-profile", "r1", "--work-dir", str(workdir)]
++            return FramedProcess(argv_builder=r1_argv,
++                work_root=Path(tempfile.gettempdir()) / "sbd-r1-tts",
++                expected_ready={}, ready_timeout=config.child_ready_timeout_seconds,
++                terminate_timeout=config.child_terminate_timeout_seconds,
++                kill_timeout=config.child_kill_wait_timeout_seconds,
++                environment=offline_child_environment())
++        assert config.artifact_lock_path and self._lock is not None
+         runtime_lock = config.artifact_lock_path.parent / "tts-rpi-cp313.json"
+         expected = {
+             "runtime_lock_sha256": _file_sha256(runtime_lock),
+@@ -153,7 +166,7 @@
+                 self._cancel_sent_for = None
+                 payload = b""
+                 try:
+-                    await self._child.send({"protocol": 1, "op": "GENERATE", "request_id": request_id, "text": text, "voice_id": "matcha-zh-en-default-sid-0"})
++                    await self._child.send({"protocol": 1, "op": "GENERATE", "request_id": request_id, "text": text, "voice_id": "matcha-r1-sid-0" if self._config.voice_profile == "r1" else "matcha-zh-en-default-sid-0"})
+                     injector = self._fault_injector
+                     if injector is not None and injector.fire(
+                         "tts.child.exit", self.backend_identity()
+@@ -343,7 +356,7 @@
+         return {
+             "backend": "matcha",
+             "driver": self._config.driver,
+-            "artifact_lock_sha256": self._lock.digest,
++            **({"voice_profile": "r1"} if self._config.voice_profile == "r1" else {"artifact_lock_sha256": self._lock.digest}),
+             "pid": int(pid) if type(pid) is int else 0,
+             "live": (
+                 type(pid) is int
+--- a/src/sbd/action/speak/matcha/worker.py
++++ b/src/sbd/action/speak/matcha/worker.py
+@@ -99,7 +99,7 @@
+     return value
+ 
+ 
+-def load_tts(model_dir: Path, vocoder: Path):
++def load_tts(model_dir: Path, vocoder: Path, *, voice_profile: str = "baseline"):
+     require_runtime_identity()
+     import sherpa_onnx
+ 
+@@ -107,11 +107,12 @@
+     config = sherpa_onnx.OfflineTtsConfig(
+         model=sherpa_onnx.OfflineTtsModelConfig(
+             matcha=sherpa_onnx.OfflineTtsMatchaModelConfig(
+-                acoustic_model=str(model_dir / "model-steps-3.onnx"),
++                acoustic_model=str(model_dir / ("model-steps-6.onnx" if voice_profile == "r1" else "model-steps-3.onnx")),
+                 vocoder=str(vocoder),
+                 lexicon=str(model_dir / "lexicon.txt"),
+                 tokens=str(model_dir / "tokens.txt"),
+                 data_dir=str(model_dir / "espeak-ng-data"),
++                **({"noise_scale": 0.0, "length_scale": 1.0} if voice_profile == "r1" else {}),
+             ),
+             provider="cpu",
+             num_threads=2,
+@@ -124,13 +125,21 @@
+     return sherpa_onnx.OfflineTts(config)
+ 
+ 
+-def synthesize(engine, text: str) -> tuple[bytes, float]:
++def synthesize(engine, text: str, *, voice_profile: str = "baseline") -> tuple[bytes, float]:
+     started = time.monotonic()
+     audio = engine.generate(text, sid=0, speed=1.0)
+     latency_ms = (time.monotonic() - started) * 1000
+     if audio.sample_rate != 16000 or not len(audio.samples):
+         raise RuntimeError("INVALID_PCM")
+-    pcm = float_samples_to_s16le(audio.samples)
++    samples = audio.samples
++    if voice_profile == "r1":
++        import math
++        peak = max(abs(float(value)) for value in samples)
++        if not math.isfinite(peak) or peak == 0:
++            raise RuntimeError("INVALID_PCM")
++        gain = min(10 ** (7.703298130339608 / 20), 0.95 / peak)
++        samples = (float(value) * gain for value in samples)
++    pcm = float_samples_to_s16le(samples)
+     if not pcm or len(pcm) > MAX_PCM_BYTES or len(pcm) % 2:
+         raise RuntimeError("INVALID_PCM")
+     return pcm, latency_ms
+@@ -140,8 +149,9 @@
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--model-dir", type=Path, required=True)
+     parser.add_argument("--vocoder", type=Path, required=True)
+-    parser.add_argument("--runtime-lock", type=Path, required=True)
+-    parser.add_argument("--profile-sha256", required=True)
++    parser.add_argument("--runtime-lock", type=Path)
++    parser.add_argument("--profile-sha256")
++    parser.add_argument("--voice-profile", choices=("baseline", "r1"), default="baseline")
+     parser.add_argument("--work-dir", type=Path, required=True)
+     return parser.parse_args()
+ 
+@@ -150,16 +160,24 @@
+     args = parse_args()
+     if os.getpid() != os.getpgrp() or args.work_dir.resolve() != Path.cwd().resolve():
+         raise RuntimeError("PROCESS_OWNERSHIP")
+-    for name in ("model-steps-3.onnx", "lexicon.txt", "tokens.txt", "espeak-ng-data"):
++    acoustic_name = "model-steps-6.onnx" if args.voice_profile == "r1" else "model-steps-3.onnx"
++    for name in (acoustic_name, "lexicon.txt", "tokens.txt", "espeak-ng-data"):
+         if not (args.model_dir / name).exists():
+             raise RuntimeError("MODEL_CLOSURE")
+-    engine = load_tts(args.model_dir, args.vocoder)
+-    emit({
+-        "protocol": 1, "event": "READY", "pid": os.getpid(), "pgid": os.getpgrp(),
+-        "runtime_lock_sha256": sha256_file(args.runtime_lock),
+-        "acoustic_model_sha256": sha256_file(args.model_dir / "model-steps-3.onnx"),
+-        "vocoder_sha256": sha256_file(args.vocoder), "profile_sha256": args.profile_sha256,
+-    })
++    if args.voice_profile == "baseline" and (args.runtime_lock is None or args.profile_sha256 is None):
++        raise RuntimeError("BASELINE_RUNTIME_PROFILE_REQUIRED")
++    engine = load_tts(args.model_dir, args.vocoder, voice_profile=args.voice_profile)
++    if args.voice_profile == "r1":
++        # Real runtime load and PCM format are checked; no content digests at R1 startup.
++        emit({"protocol": 1, "event": "READY", "pid": os.getpid(), "pgid": os.getpgrp()})
++    else:
++        emit({
++            "protocol": 1, "event": "READY", "pid": os.getpid(), "pgid": os.getpgrp(),
++            "runtime_lock_sha256": sha256_file(args.runtime_lock),
++            "acoustic_model_sha256": sha256_file(args.model_dir / "model-steps-3.onnx"),
++            "vocoder_sha256": sha256_file(args.vocoder), "profile_sha256": args.profile_sha256,
++        })
++    voice_id = "matcha-r1-sid-0" if args.voice_profile == "r1" else VOICE_ID
+     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="matcha")
+     future: concurrent.futures.Future[tuple[bytes, float]] | None = None
+     active_id: int | None = None
+@@ -211,13 +229,13 @@
+                     emit({"protocol": 1, "event": "BUSY", "request_id": request_id})
+                     continue
+                 text = command["text"]
+-                if type(text) is not str or not text or "\x00" in text or command["voice_id"] != VOICE_ID:
++                if type(text) is not str or not text or "\x00" in text or command["voice_id"] != voice_id:
+                     emit({"protocol": 1, "event": "ERROR", "request_id": request_id, "code": "INVALID_TEXT"})
+                     last_id = request_id
+                     continue
+                 last_id = request_id
+                 active_id = request_id
+-                future = executor.submit(synthesize, engine, text)
++                future = executor.submit(synthesize, engine, text, voice_profile=args.voice_profile)
+                 continue
+             if op == "CANCEL":
+                 if set(command) != {"protocol", "op", "request_id"} or future is None or command["request_id"] != active_id:
