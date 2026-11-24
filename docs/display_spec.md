@@ -7,6 +7,8 @@
 
 任何未在本文件定義的畫面、元件或內容都不屬於目前產品行為。
 
+§1–§6 記錄已完成的 M3–M6 baseline；**M7 的選定產品行為以 §7 為準**。§7 明列取代 baseline 的畫面、文案與 lifecycle 規則；未列出的底層安全、Arbiter 與失敗規則仍沿用 §1–§6。這項向前適用的修訂不重開已 Accepted 的測試或證據。
+
 ---
 
 ## 1. 範圍與 Profile
@@ -49,7 +51,7 @@ ST7789 / LCD 不屬於本 profile。若產品未來選用另一種 panel 或解�
 * 觸控、LED、OSD overlay 或跨 owner fullscreen preemption。
 * Display process、service、queue 或 IPC。
 * 完整對話歷史、debug console 或 raw model output。
-* 正式 icons、animation asset 本體與 idle burn-in timeout；animation 的共同 lifecycle 原則仍由 §4.3 定義。
+* M3–M6 baseline 不含正式 icons、animation asset 本體與 idle burn-in timeout；M7 選定範圍見 §7。
 
 `main.progress` 即使存在於技術 template registry，也不是產品元件，產品 owner 不得提交此 intent。
 
@@ -121,9 +123,9 @@ StatusBar 與 Main 是兩個同時可見的 region；Fullscreen 是互斥的 com
 | `CMP-MAIN-TEXT` | Main | `main.text {text}` | Pixel-width 換行、overflow 截斷、missing-glyph fallback；只保存目前內容 |
 | `CMP-ERROR` | Main | `main.error {category, summary}` | 顯示安全的錯誤類別與摘要；使用 error style，但不重複 Status state 已顯示的「錯誤」 |
 | `CMP-BLANK` | Fullscreen | `fullscreen.blank {}` | 產生全黑 frame，不含文字 |
-| `CMP-ANIMATION` | Fullscreen | 核准的 Boot / shutdown asset | **M7 Deferred**；bounded、cancelable，失敗回 `CMP-BLANK`；不屬 M3 selected profile 或 test gate |
+| `CMP-ANIMATION` | Fullscreen | 核准的 Boot / shutdown asset | M3–M6 baseline deferred；M7 依 §7 納入，bounded、cancelable，失敗回 `CMP-BLANK` |
 
-`fullscreen.text` 只供診斷或已另行定義的產品情境使用，不得取代 Boot / shutdown 的 Blank fallback。Animation component / asset 尚未進入 selected profile；若未來核准，必須遵守 §4.3。在此之前 Boot / shutdown 只使用 Blank。
+`fullscreen.text` 只供診斷或已另行定義的產品情境使用，不得取代 Boot / shutdown 的 Blank fallback。M3–M6 baseline 的 Boot / shutdown 只使用 Blank；M7 的選定動畫與 fallback 見 §7。
 
 ### 3.3 State 文案
 
@@ -147,8 +149,8 @@ Interrupt、recovery、startup 與 shutdown 不是新的 `status.state`。Displa
 | Scenario ID | Trigger / authoritative data | Layout / component | Content | Replace / clear |
 | :--- | :--- | :--- | :--- | :--- |
 | `SCN-BOOT` | App Display lifecycle 啟動 | Fullscreen / Blank | 全黑 | owner `app.lifecycle.boot`；建立第一個有效 Normal model 後 release；failure / NullDisplay 仍須 release ownership |
-| `SCN-BOOT-ANIMATION` | M7 app startup lifecycle | Fullscreen / Animation | 核准啟動動畫 | **M7 Deferred**；完成 / timeout / cancel 後進 Normal；失敗回 Blank |
-| `SCN-SHUTDOWN-ANIMATION` | M7 graceful shutdown lifecycle | Fullscreen / Animation | 核准關機動畫 | **M7 Deferred**；bounded best effort；完成 / timeout / failure 後 Blank，不延後 shutdown |
+| `SCN-BOOT-ANIMATION` | M7 app startup lifecycle | Fullscreen / Animation | 核准啟動動畫 | M3–M6 baseline deferred；M7 選定行為見 §7 |
+| `SCN-SHUTDOWN-ANIMATION` | M7 graceful shutdown lifecycle | Fullscreen / Animation | 核准關機動畫 | M3–M6 baseline deferred；M7 選定行為見 §7 |
 | `SCN-STATE` | 初始 state `IDLE`，其後使用 `StateChanged.new` | Normal / State | §3.3 文案 | StatusBar 啟動時投影一次 `IDLE`；其後每次有效 transition 取代 |
 | `SCN-PERCEPTION` | 本回合、目前 session / turn 驗證通過的 `PerceptionResult.text` | Normal / Main Text | 語音、外部訊息或視覺輸入的目前文字 | Presenter 收到新 turn 的 `StateChanged.new == PERCEPTION` 時，先以 `write_main(None)` 清除上一輪內容；其後每個有效結果依 observer 收到順序取代，不合併 |
 | `SCN-ACTION-TOOL` | 已驗證、正規化且準備執行的 tool decision | Normal / Main Text | Tool registry 提供的安全動作名稱 | Action 開始時取代；下一輪接收或回到 IDLE 時清除 |
@@ -169,7 +171,7 @@ State Manager 初始 state 為 `IDLE` 且不發布虛構的 `None -> IDLE`，所
 
 ### 4.3 Animation extension policy
 
-Animation 尚未進入 selected profile。任何未來核准的 Boot / shutdown animation 都必須使用 Fullscreen stable owner，不得直接呼叫 HAL 或繞過 Arbiter。Animation 必須有明確 duration 上限、可取消，並由 owner 在 `finally` release；asset 缺件、render failure、timeout 或 cancel 時回到 `CMP-BLANK`。Boot animation 不得延後主流程 ready，shutdown animation 不得延後 resource reverse-stop 或改變 exit code。不同 fullscreen owner 的競爭仍依 §4.2 拒絕且不排隊，不為 animation 建立 preemption。
+M3–M6 baseline 的 Animation 尚未進入 selected profile；M7 選定行為見 §7。Boot / shutdown animation 必須使用 Fullscreen stable owner，不得直接呼叫 HAL 或繞過 Arbiter。Animation 必須有明確 duration 上限、可取消，並由 owner 在 `finally` release；asset 缺件、render failure、timeout 或 cancel 時回到 `CMP-BLANK`。Boot animation 不得延後主流程 ready，shutdown animation 不得延後 resource reverse-stop 或改變 exit code。不同 fullscreen owner 的競爭仍依 §4.2 拒絕且不排隊，不為 animation 建立 preemption。
 
 ---
 
@@ -220,6 +222,55 @@ Display failure 不得使 session 進入 ERROR，也不得改變既有 process e
 | `DSP-REQ-004` | `SET-SHOW-SESSION-CONTENT` 預設開啟，只控制 Perception / Tool / Speak；startup-static，不支援 runtime reload | §4.1、§5.2 | M4c | User + Designer + Reviewer；M4c design / test approval |
 | `DSP-REQ-005` | Sanitized error 與 privacy | §3.2、§4.1、§5.1 | M4c | Designer + Reviewer + Tester；M4c design / test approval |
 | `DSP-REQ-006` | Boot / shutdown Blank | §4.1 | M3 baseline；M4c補stop後保持全黑 | Designer + Tester；M3 coverage / Pi evidence；M4c lifecycle regression |
-| `DSP-REQ-007` | Boot / shutdown animation 原則與 Blank fallback | §3.2、§4.1、§4.3 | M7 Deferred | User + Designer + Tester；M7 spec-first approval |
+| `DSP-REQ-007` | Boot / shutdown animation 原則與 Blank fallback | §3.2、§4.1、§4.3、§7 | M3–M6 deferred；M7 selected | M7 Test Spec 與 Pi lifecycle 驗證 |
 | `DSP-REQ-008` | Missing glyph、NullDisplay 與 runtime failure 不阻斷主流程 | §2.2、§5.3 | M3 baseline；session mapping M4c | Reviewer + Tester；M3 / M4c evidence |
 | `DSP-REQ-009` | Progress UI 不屬目前產品行為 | §1.3 | M3 / M4c exclusion | Designer；milestone / test-spec exclusion review |
+
+---
+
+## 7. M7 選定的 Display UX
+
+### 7.1 價值、風險與適用範圍
+
+128×128 OLED 必須讓使用者辨認目前活動、已接受的本輪對話、能力及待命資訊。主要產品失敗風險是把未接受或過期文字顯示成回答、讓動畫掩蓋新狀態、在 interrupt／shutdown 後殘留畫面、或使 OLED 因逐格刷新而妨礙主流程。以下規則自 M7 起取代 §1.3 中的 icon／animation／idle timeout 排除、§2.2／§5.3 的單筆內容 overflow／空白清除方式、§3.2 的單筆 `main.text`、§3.3 的粗略 `PERCEPTION`／`ACTION` 文案，以及 §4.1／§5.1 的單筆取代與 `已中止` 畫面。M3–M6 Accepted baseline 不重測。Progress、完整跨回合歷史、raw tool／model 資料及新 SM state 仍排除。
+
+### 7.2 版面、色彩與圖示
+
+Normal 畫面使用 `(0,0,128,20)` StatusBar、`y=20` 的 1 px 分隔線與 `(0,21,128,107)` Main。左側狀態圖示為 `(4,4,12,12)`；12 px Medium 文案從 `(20,2)` 起。右側依序是工具、語音、視覺三個 `(16,16)` 能力圖示，左上角分別在 `(70,2)`、`(89,2)`、`(108,2)`。Main 正文安全區 `(4,24,120,100)`、14 px Regular、20 px 行高，最多五行。待命 Main 除 `y=105` 的音量／訊息連線 footer 外留白，不在 Main 重複能力圖示或文字。
+
+通常 StatusBar 黑底、文字與左側圖示白色；右側能力啟用為 `#2E89FF`、停用為 `#8A2D35`，不畫斜線。`觀看` 與 tool primary `工具` 期間整條 StatusBar 為深綠 `#14563E`、文字與左圖示 `#E9FFF2`；SM 已接受 interrupt 並開始收斂時為深黃 `#8B671F`、文字與左圖示 `#FFF5D8`。彩色背景期間三個能力圖示仍保留啟用／停用語義，啟用為亮白、停用為 38% 不透明度的亮白疊在當前背景；活動結束即恢復藍／暗紅。錯誤圖示採實心警示三角及中央鏤空驚嘆號；錯誤文字仍為「錯誤」，不只靠顏色示警。
+
+十個左側 ID 固定為 `SI-01` 待命、`SI-02` 準備中、`SI-03` 聆聽、`SI-04` 讀取、`SI-05` 觀看、`SI-06` 思考中、`SI-07` 回答、`SI-08` 工具、`SI-09` 終止中、`SI-10` 錯誤。只有 SI-03 麥克風雙側音波、SI-05 眼珠左右移動、SI-06 單色沙漏有 12×12 小動畫；其餘七個圖示保持靜態。小動畫只更新左側圖示，不移動文字或 Main；離開其活動、interrupt 被接受、Fullscreen 覆蓋或 Display stop 時停止。缺件時顯示同 ID 靜態圖；SI-06 以 `frame_00.png` 作靜態 fallback。右側能力圖示始終靜態。
+
+### 7.3 權威活動投影與 Main
+
+| 權威情境 | StatusBar | Main 可見內容 |
+| :--- | :--- | :--- |
+| 真正進 `IDLE` | SI-01 `待命`、黑底 | 清除本輪；底部左顯示實際音量 `音量 0–100%` 或 `音量 --`，右顯示 MQTT `訊息 已連／未連／未啟` |
+| `WAKE` | SI-02 `準備中`、黑底 | 清除待命 footer 與上一輪；播放吊椅 Main 場景，尚未宣稱開始收音 |
+| 單一 `PERCEPTION listen／read／look` | SI-03 `聆聽`／SI-04 `讀取`／SI-05 `觀看`；只有 look 為綠底 | 已接受的使用者輸入在本輪對話中顯示；look 的中間 observation 不直接顯示；不新增「輸入中／查看中」提示行 |
+| `THINK` | SI-06 `思考中`、黑底 | 保留本輪對話，不重複追加輸入；實際 streaming speak 開始時立即改為 `回答` |
+| `ACTION speak` 或 tool feedback speech | SI-07 `回答`、黑底 | 追加已驗證、實際準備交給 Speak 的回答；無「說話：」前綴 |
+| `ACTION tool` primary | SI-08 `工具`、綠底 | 保留本輪對話；只有安全且對使用者有意義的結果才作回答追加，不顯示 raw arguments、`傳送中` 或宣稱外部成功 |
+| 已接受 interrupt | SI-09 `終止中`、黃底 | 停止內容揭露，保留當時已可見的本輪文字，直到真正 IDLE 清除或 ERROR 取代 |
+| `ERROR` | SI-10 `錯誤`、黑底 | 取代為安全中文摘要；無對應 fault code 時顯示 `操作未完成` |
+
+`ACTION rest` 是內部收尾，保留上一個可見活動直到真正進 IDLE。這些活動 label 是已驗證投影，不新增 SM state；不能單靠 `StateChanged` 猜 `PERCEPTION` 來源、ACTION kind、tool feedback 或已接受 interrupt。必須由具 session／turn freshness 的 SM 只讀投影或等價 observer 取得，過期資料不得改畫面。同一活動切換造成 StatusBar 與 Main 同時變化時，兩者以一個 Normal frame 呈現，不能先露出錯配的狀態／內容。能力取 RM startup snapshot：工具=`tool`、語音=`listen && speak`、視覺=`look`；不把它當成即時 backend 健康。音量讀實際 VolumeControl；訊息連線只表示同一 MQTT adaptor 的 policy／連線狀態，不代表 Wi-Fi 或 Internet。這些資料只在來源實值改變時更新；無權威值就顯示既定未知樣式，不猜測。Error observer 只把安全 fault code 映成固定短句：audio=`音訊暫不可用`、asr=`語音辨識未完成`、llm=`思考未完成`、tts=`語音輸出未完成`、input=`輸入暫不可用`；其他或無前導 code 一律 `操作未完成`，不顯示 exception／traceback。
+
+Main 對話僅保留**目前一輪**。使用者已接受的輸入為淡藍 `#74BEFF`、靠右；已驗證的回答或安全工具結果為白色、靠左。無氣泡底、分隔線或獨立動作提示。新增內容從底部進入；超過五個可見行時最舊行向上移出，不縮小字級，也不保存跨回合歷史。依實際 glyph pixel width 換行，句末標點不得單獨落在新行開頭；缺 glyph 使用 `□`。空白／sanitization 後為空的內容不新增段落，不清除其他已接受段落。`SET-SHOW-SESSION-CONTENT=false` 時隱藏全部本輪輸入、回答、工具結果及其逐字效果，但狀態、待命資訊與安全錯誤仍顯示。Renderer 不接受 raw LLM output、tool arguments、exception 或過期 turn。
+
+### 7.4 打字機效果
+
+對**新增且已驗證的本輪對話文字**套用逐字揭露；StatusBar、待命 footer、WAKE 場景、錯誤摘要、interrupt label 與能力圖示不套用。Developer 必須實作 M7 Presenter 的可取消揭露 task 與 Renderer 的本輪雙色對齊 transcript template；目前 `main.text` 的整段取代無法表達此行為。效果處理的是安全文字，**不等待也不控制** Speak、TTS、ASR、tool 或 SM transition。
+
+每個新段落按可見 grapheme cluster 順序揭露，不能拆開組合字元；每 120 ms 前進一次，最多 20 次更新。新段落初始有 `N` 個 cluster 時，每次揭露 `max(1, ceil(N／20))` 個，以約 2.4 秒內完成；之後新收到的已驗證 fragment 對新 suffix 重新計算步幅。換行、顏色與左右對齊按當前可見前綴重算；同一回答新增已驗證 fragment 時只揭露新 suffix，已顯示前綴不重播。新角色／新段落到來時先立即補齊前段，再開始新段；內容被權威修正而不再是原前綴時，直接以修正後的安全全文取代，不動畫錯誤前綴。每個 tick 只提交最新可見模型，沒有累積待播 frame queue；文字不變時不刷新。
+
+進 IDLE、ERROR、shutdown、Display stop、接受 interrupt 或 session／turn 失效時立即取消 task；interrupt 保留當時已可見前綴，IDLE 清除，ERROR 以摘要取代。Fullscreen active 期間停止逐字 tick，不 flush；release 後只呈現最新安全全文一次，不重播舊動畫。缺失 timer、Renderer failure 或 NullDisplay 不延後主流程；安全全文可立即顯示或維持 model，不能顯示 raw／過期內容。Pi／OLED 若無法按 120 ms 節奏提交每一幀，可合併已逾期的揭露步驟並跳過舊幀，保持順序且讓同一新段落在約 2.4 秒內完整顯示；不可排隊補播、延後語音或任意拉長揭露時間。
+
+### 7.5 動畫資產、ownership 與 OLED 保護
+
+Runtime 素材留在 `src/sbd/core/display/assets/`：`icons/m7/status_*.png`、能力圖示與 `animations/m7/{boot,shutdown,wake,status_icons/si_03_listen,status_icons/si_05_look,status_icons/si_06_think}/frame_*.png`。逐格 PNG 與各 `motion.txt` 是素材輸入；GIF 只供設計檢查，不進 runtime。Boot 14 幀、約 1.87 秒；shutdown 21 幀、約 2.92 秒；WAKE Main 12 幀、約 996 ms 循環；SI-03／05 各五幀、約 1.08／1.26 秒循環；SI-06 八幀、約 1.38 秒循環。`motion.txt` 記錄候選幀間隔，畫面更新可由 runtime 在負載下略過過期幀，不能排隊補播或拖慢主流程。
+
+Boot／shutdown 使用 Fullscreen stable owner、bounded best effort；Boot 不延後 App ready，shutdown 不為播完動畫延後 reverse-stop，任何取消、缺件或失敗回 Blank，最後面板全黑。WAKE 使用 Normal Main；現有 128×128 WAKE 圖幀包含舊版 StatusBar 像素，**只取其 `y=21..127` 的 Main 部分**，StatusBar 必須依最新活動與能力重新合成。WAKE 動畫與同場景音訊／conversation start 並行，離開 WAKE 立即停止；缺件時 Main 可用靜態首幀，若首幀亦缺則 Main 留黑但 StatusBar 仍顯示 `準備中`。各左側小動畫不取得 Fullscreen owner。Normal model 在 Fullscreen active 時可更新 backing model，但不得 flush；release 後只顯示最新模型。不同 Fullscreen owner 競爭仍拒絕且不排隊，沒有新 preemption。
+
+真正進 IDLE 後 60 秒沒有新的對話 state transition，lifecycle client 以 `app.lifecycle.idle` 取得 `fullscreen.blank` 使 OLED 全黑。音量／MQTT backing value 可更新但不喚亮畫面；WAKE 到來先準備最新 Normal model 再 release idle blank。idle timer、WAKE／狀態動畫與打字機 task 在離開有效活動、Display stop、shutdown 或取消時收斂；Display failure 不改 session state 或 exit code。實機需判讀小圖、深色能力停用辨識、閃爍與 update cost；這些是 Verify 的產品風險，不是額外文件簽核。

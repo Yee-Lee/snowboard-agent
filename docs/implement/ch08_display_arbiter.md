@@ -266,3 +266,21 @@ Mock renderer 保存 `RenderModel`；MockDisplay 保存 clear / write / show cal
 
 • Ch 10：DisplayDevice backend / 解析度進 config；slot 與 template 清單不進 config。
 • Ch 11：display operational degradation log 一次、不發布 `ErrorOccurred`。
+
+## 12. M7 Display UX 增量
+
+本節定義 M7 新的 DisplayHint、單次 Normal 組合寫入與 owner 接線；§3–§9 的同步 Arbiter、stable Fullscreen owner、atomic render、thread affinity、failure latch 與 stop 契約仍成立。產品行為與可見文字由 `docs/display_spec.md` §7 決定。M3–M6 既有 templates 仍可供已完成 baseline 使用；M7 產品 owner 應改用下列固定 schema，Renderer 嚴格驗證 enum、型別及必要欄位，不接受 raw Event Bus payload、任意檔案路徑或額外欄位。
+
+| M7 template | 固定 data schema | Owner 與用途 |
+| :--- | :--- | :--- |
+| `status.activity` | `{activity: IDLE\|WAKE\|LISTEN\|READ\|LOOK\|THINK\|ANSWER\|TOOL\|INTERRUPT\|ERROR, capabilities: {tool: bool, voice: bool, vision: bool}, icon_frame: int\|None}` | 既有 `state` slot 的 M7 presenter；Renderer 依 activity 決定 SI、文案與背景色，icon_frame 只可對 SI-03／05／06 有值 |
+| `main.dashboard` | `{volume_pct: int\|None, mqtt: connected\|disconnected\|disabled}` | 只在 IDLE 顯示 footer；VolumeControl 實值與 MQTT adaptor policy／連線 |
+| `main.transcript` | `{entries: tuple[{role: input\|reply, text: str}, ...]}` | 只含具 freshness、已 sanitization 的目前一輪；Presenter 保留至多 512 個可見 grapheme clusters，Renderer 依 §7.3 對齊並只畫最新五行 |
+| `main.wake` | `{frame_index: int}` | WAKE Main 吊椅；只能引用內建 `wake/` 幀，Renderer 只取來源 `y=21..127` |
+| `fullscreen.animation` | `{kind: boot\|shutdown, frame_index: int}` | lifecycle client；只能引用內建對應幀，asset 缺件／非法索引回 Blank |
+
+`main.error` 的安全摘要行為仍按 `display_spec.md` §7.3；Renderer 若尚未支援，M7 Developer 補齊。`status.activity` 的 `icon_frame`、`main.wake` 與 `fullscreen.animation` 的 index 必須由素材實際幀數驗證，不能透過任意 path 載入。StatusBar 的右側能力圖示由 RM startup snapshot 一次注入；沒有 snapshot 時 Normal 不應搶先露出。
+
+M7 在既有 Arbiter 增加同步 `write_normal(*, state_hint: DisplayHint, main_hint: DisplayHint | None)`：先一起驗證兩個 hint，再同時更新既有 `state` slot 與 Main backing model；無 Fullscreen owner 時只執行**一次** atomic render／show，Fullscreen active 時只保存兩者。`main_hint=None` 表示清除 Main；未知 template 或非法欄位在兩者皆未更新前拒絕。既有 `write_status_slot`、`write_main` 仍供單區逐格更新。M7 的活動轉換由既有 SessionDisplay 聚合完整 Normal 投影後呼叫 `write_normal`，StatusBar 提供狀態圖示／能力 hint，不另作同一 transition 的第二次 slot write；不新增獨立 Display role。這避免 look／tool／interrupt 時暫時顯示錯配的狀態與內容。
+
+打字機揭露 task 由 M7 SessionDisplay／Presenter 在 event loop 管理，不放進 Renderer 或 Arbiter；Renderer 保持同步純轉換。每次 tick 只提交最新 `main.transcript` 可見前綴；新 fragment 合併、role 切換、interrupt、IDLE、ERROR、Fullscreen、shutdown、Display stop 的取消規則依 `display_spec.md` §7.4。Ticker 不得直接呼叫 HAL，不得排隊補播遲到幀，也不得阻擋 speak dispatch。SI-03／05／06 的 timer 由 StatusBar owner 持有；WAKE Main timer 由既有 session display owner 持有；Boot／shutdown timer 由 lifecycle client 持有。Owner stop 時取消並等待自己的 task 收斂，不留跨回合更新。

@@ -1,9 +1,9 @@
 # Current design status
 
-- Updated: 2026-11-04
+- Updated: 2026-11-24
 - Owner: Designer
 - Scope: M7 Display UX 完整化
-- State: **Design in progress**。M6 已 Accepted，M7 設計入口已開；正式 `display_spec.md` 修訂、M7 實作設計與 Tester 的 M7 test spec 尚未完成。
+- State: **M7 Design complete；交 Tester**。USER 確認本輪設計可完成整理；選定畫面、資料來源、邊界與 fallback 以 [`display_spec.md` §7](../display_spec.md#7-m7-選定的-display-ux) 為正式權威，Ch 8 §12 固定新增 hint 接線，M7 §9 固定工作包。D10 流程、D12 深色狀態欄、D13 十種圖示與 D14 SI-03／05 動態均已整理於 Core；SI-06 單色沙漏與開機／關機／WAKE Main 素材也在 Core 工作樹，但 `src/` 素材待 Pi Verify 後提交。對話採輸入淡藍靠右、回答白色靠左；新增安全文字採每 120 ms、最多 20 步的可取消打字機揭露。此效果需要 Developer 新增 Presenter task 與 transcript Renderer；目前 runtime 尚未整合。Tester 下一步編寫直接對應內容來源、隱私、逐字中止、動畫 lifecycle、OLED 可讀性與更新成本風險的 M7 Test Spec；Pi／SSD1351 的實體判讀留在 Verify。
 
 ## 已有輸入
 
@@ -22,11 +22,10 @@
 | Pi／OLED review 結果 | **接收為有限觀察**。42 次 `show()` 為 65.887–66.002 ms，並有原型畫面播放與 cleanup 紀錄；這不是代表性 Audio／LLM 負載、Core 整合、最終人眼可讀性／閃爍判定或 OLED 壽命證據。 |
 | PERCEPTION 來源圖示、Tool／Speak／interrupt StatusBar、內容角色色彩、IDLE blank、動畫 | **條件式設計項**。先確認可靠資料來源、合法投影與 owner／取消／fallback；若現行 `status.state {state}`、`main.text {text}` 或 fullscreen 規則無法表達，修訂相應 Core 契約後才納入正式 profile，不以 prototype 行為推定已支援。 |
 
-## 當前設計工作
+## 交 Tester 的設計邊界
 
-1. 以現行 [`display_spec.md`](../display_spec.md) 與 Display ownership 契約核對 POC 草稿，只保留有可說明產品價值、實作路徑與失敗風險的內容；不複製 POC 的 D1–D6 行政階段。
-2. 先解決 StatusBar 狹窄空間內的 state／volume／connection／capability 優先順序、內容角色的權威來源、PERCEPTION 多來源圖示資料、interrupt 投影，以及 IDLE blank 的喚回與 ownership。缺少可靠來源時不顯示推測資訊。
-3. 對保留的動態明定觸發、取消、時間上限與 fallback；只針對可讀性、閃爍、資源成本與 cleanup 的實際風險安排 Pi／OLED 觀察。普通畫面與動畫的 production 路徑須落在既有 `DisplayHint → RenderModel → Renderer → DisplayArbiter → DisplayDevice`。
-4. 修訂正式 Display 規格、實作設計與 M7 工作包後交 Tester 編寫直接對應風險的 Test Spec，再進 Developer 與 Pi Verify。
+1. 產品行為讀 [`display_spec.md` §7](../display_spec.md#7-m7-選定的-display-ux)；M3–M6 的舊 baseline 保留作已 Accepted 行為，不拿舊 `main.text`／`接收中`／`回應中` 覆蓋 M7 選定狀態。
+2. Display hint schema 與 owner 接線讀 [`ch08_display_arbiter.md` §12](../implement/ch08_display_arbiter.md#12-m7-display-ux-增量)；Presenter 必須使用具 freshness 的權威資料，不以 raw Event Bus 或 SM 私有欄位猜測。
+3. 優先驗證實際會傷害產品的風險：錯誤或過期內容曝光、interrupt／ERROR／Fullscreen 後逐字 task 或動畫殘留、idle blank 喚回、shutdown 不全黑，以及實機小圖和更新閃爍。未選的 D01–D11 比較稿與 SI-02 舊動態圖示不進 M7 產品測項。
 
 M6 完成時的設計狀態保存在 [`archive/M6/design.md`](archive/M6/design.md)。
