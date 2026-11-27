@@ -25,6 +25,8 @@ BETA 覆蓋當時已納入的能力；測試依具體產品失敗風險選擇，
 | M6 | Camera / YOLO / 結果整理與 look 接續回答；若 BETA 前決定加入 Wake，才納入 wake daemon 與第三入口 |
 | M7 | 正式 Display UX、StatusBar、Main、Fullscreen、icons、動畫、OLED 保護 |
 
+BETA 使用既有原聲作為 TTS 驗收基線。Voice R1 排在 [BETA Accepted 後的 Beta-ext](#61-beta-ext-voice-r1)。
+
 ### 1.2 固定化要求
 
 * 穩定性：依實際失敗風險設定連續多 session 情境，記錄相關 resource / thermal / failure 統計。
@@ -124,5 +126,21 @@ Tester 依當時新增整合與直接影響風險指定命令及人工情境；�
 
 * BETA Accepted 代表當時已納入能力的產品收斂完成。
 * 正式 GA / 發行、systemd image、OTA 等後續行動，另開規劃，不以 BETA 通過直接授權。
+
+### 6.1 Beta-ext Voice R1
+
+Beta-ext 第一個工作包以 BETA Accepted 的 Core 為基礎，導入可選 TTS 音色。原聲仍為預設。
+操作者在啟動設定中明確選用 R1，每次啟動只載入一套音色。換回原聲設定後重啟即可恢復原聲。
+[Voice R1 交付](../outsource/pm_handoff/DELIVERY-VOICE-POC-R1-P5-001.md)
+
+依模型變更契約記錄 R1 模型來源、生成設定與已知聽感限制。
+[model_spec.md §5](../model_spec.md#5-accepted-risk-and-change-control)
+
+依 `Design → Test Spec → Developer → Verify` 執行。在 Raspberry Pi 5 對待提交內容補驗直接受影響的情境。
+
+1. 使用既有原聲設定完成一次正式對話並實際出聲，確認共用 TTS adapter 與 worker 改動後原聲仍可用。
+2. 選用 R1 完成正式對話並實際出聲，再中斷一次回答，確認舊輸出停止且下一輪能出聲。
+   記錄首聲等待與相關記憶體用量，若量測顯示影響整機就緒或其他功能的回應，再補驗受影響情境。
+3. 選用 R1 時，缺少必要資產須得到可定位的啟動錯誤。換回原聲設定後，App 可正常重啟及出聲。
 
 ---

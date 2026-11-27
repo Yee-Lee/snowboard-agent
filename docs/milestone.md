@@ -57,6 +57,7 @@ M1 純軟體核心
                                └── M6 Camera／YOLO／Look
                                     └── M7 Display UX 完整化
                                          └── BETA 已納入能力的產品收斂 Gate
+                                              └── Beta-ext 可選 Voice R1 音色
 ```
 
 > `ALPHA` 與 `BETA` 為產品成熟度 Gate，不是功能 milestone。`M4 Accepted` 不推定 `ALPHA Accepted`；`M7 Accepted` 不推定 `BETA Accepted`。詳見 `docs/milestones/ALPHA.md` 與 `docs/milestones/BETA.md`。
@@ -137,7 +138,8 @@ M5.tool 的 architecture delta 已落入 `arch.md`；處置見
 | **M5** | M5.tool 後的 MQTT 發送、外部 response／主動通知與 read | Raspberry Pi 5 | `milestones/M5.md` §3、`Ch 2b / 7 / 9 / 10 / 11` |
 | **M6** | Camera／YOLO／結果整理與 Look 接續；VLM 描述另列非阻擋 POC | Raspberry Pi 5 | `milestones/M6.md`；YOLO 選型於 M6 entry 固定 |
 | **M7** | 正式 Display 版面、資產、動畫與視覺 UX 完整化 | Raspberry Pi 5 | `Ch 8`、M7 開發前核准的 `display_spec.md` revision |
-| **BETA** | 已納入能力的產品收斂；依當時具體風險固定必要整合、穩定性與診斷，Wake 是否加入先行決策 | Raspberry Pi 5 | `docs/milestones/BETA.md`；M7 Accepted exact SHA |
+| **BETA** | 以原聲完成已納入能力的產品收斂；依當時具體風險固定必要整合、穩定性與診斷，Wake 是否加入先行決策 | Raspberry Pi 5 | `docs/milestones/BETA.md`；M7 Accepted exact SHA |
+| **Beta-ext** | 第一個工作包導入可選 Voice R1 音色，預設使用原聲 | Raspberry Pi 5 | [BETA §6.1](milestones/BETA.md#61-beta-ext-voice-r1)；BETA Accepted |
 
 ---
 
