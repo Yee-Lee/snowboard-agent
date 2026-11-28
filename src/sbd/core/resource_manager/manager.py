@@ -118,6 +118,16 @@ class ResourceManager:
                     await self._start_one(spec)
 
             self._capability_map = MappingProxyType(dict(self._capability_builder))
+            for key in self._started_order:
+                record = self._records.get(key)
+                if (
+                    record is not None
+                    and record.spec.phase == StartPhase.OBSERVER
+                    and record.instance is not None
+                ):
+                    hook = getattr(record.instance, "set_capabilities", None)
+                    if callable(hook):
+                        hook(self._capability_map)
             await self._startup_coherence_gate()
             self._catalog.seal(self._required_catalog_kinds())
 

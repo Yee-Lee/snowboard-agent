@@ -63,8 +63,8 @@ class _FailingDisplay:
         if (
             not self.failed
             and main is not None
-            and main.template == "main.text"
-            and main.data.get("text") == "天空為什麼是藍色的？"
+            and main.template == "main.transcript"
+            and any(entry["text"].startswith("天") for entry in main.data["entries"])
         ):
             self.failed = True
             self.call_count_at_failure = len(self.calls)
@@ -79,7 +79,11 @@ class _Renderer:
         self._display = display
 
     def validate(self, hint: DisplayHint) -> None:
-        assert hint.template in {"status.state", "main.text"}
+        assert hint.template in {
+            "status.state", "status.activity", "main.text",
+            "main.dashboard", "main.transcript", "main.wake", "main.error",
+            "fullscreen.blank", "fullscreen.animation",
+        }
 
     def render(self, *, size, model) -> bytes:
         assert size == (128, 128)
@@ -118,7 +122,8 @@ def test_m4c_display_001_d01_failure_isolated_from_voice_path() -> None:
             device, _Renderer(device), logger=display_log
         )
         status = StatusBar(arbiter, bus)
-        session_display = SessionDisplay(arbiter, bus, sm)
+        session_display = SessionDisplay(arbiter, bus, sm, status_bar=status, speak_worker=speak)
+        session_display.set_capabilities({"tool": False, "listen": True, "speak": True, "look": False})
         states: list[str] = []
         errors: list[ErrorOccurred] = []
         actions: list[ActionCompleted] = []
@@ -165,7 +170,8 @@ def test_m4c_display_001_d01_failure_isolated_from_voice_path() -> None:
             assert len(audio.frames_played) == 2
             assert states[-1] == "IDLE"
             assert sm._session is None and sm._in_flight == {}
-            assert arbiter.snapshot().main is None
+            assert arbiter.snapshot().main is not None
+            assert arbiter.snapshot().main.template == "main.dashboard"
         finally:
             await sm.stop()
             await session_display.stop()

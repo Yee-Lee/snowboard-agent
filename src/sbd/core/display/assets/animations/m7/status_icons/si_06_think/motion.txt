@@ -1,0 +1,7 @@
+# M7 SI-06 Think: monochrome status icon candidate
+Target: 12x12 StatusBar icon at x=4, y=4. White foreground and transparent background only.
+Frames: frame_00.png through frame_07.png.
+Frame durations (ms): 200, 200, 200, 200, 220, 120, 120, 120. Cycle: 1380 ms.
+Motion: sand moves through the hourglass, then the shape flips 180 degrees.
+Lifecycle: loop only while THINK is the active display activity; stop immediately on transition, interrupt, fullscreen or display stop.
+Fallback: static frame_00.png. Preserve Main content and redraw only the icon region.

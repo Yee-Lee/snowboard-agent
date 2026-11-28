@@ -275,8 +275,8 @@ Mock renderer 保存 `RenderModel`；MockDisplay 保存 clear / write / show cal
 | :--- | :--- | :--- |
 | `status.activity` | `{activity: IDLE\|WAKE\|LISTEN\|READ\|LOOK\|THINK\|ANSWER\|TOOL\|INTERRUPT\|ERROR, capabilities: {tool: bool, voice: bool, vision: bool}, icon_frame: int\|None}` | 既有 `state` slot 的 M7 presenter；Renderer 依 activity 決定 SI、文案與背景色，icon_frame 只可對 SI-03／05／06 有值 |
 | `main.dashboard` | `{volume_pct: int\|None, mqtt: connected\|disconnected\|disabled}` | 只在 IDLE 顯示 footer；VolumeControl 實值與 MQTT adaptor policy／連線 |
-| `main.transcript` | `{entries: tuple[{role: input\|reply, text: str}, ...]}` | 只含具 freshness、已 sanitization 的目前一輪；Presenter 保留至多 512 個可見 grapheme clusters，Renderer 依 §7.3 對齊並只畫最新五行 |
-| `main.wake` | `{frame_index: int}` | WAKE Main 吊椅；只能引用內建 `wake/` 幀，Renderer 只取來源 `y=21..127` |
+| `main.transcript` | `{entries: tuple[{role: input\|reply, text: str}, ...]}` | 只含具 freshness、已 sanitization 的目前一輪；Presenter 保留至多 512 個可見 grapheme clusters，Renderer 依 §7.2／§7.3（12 px Regular、16 px 行高）對齊並只畫最新六行 |
+| `main.wake` | `{frame_index: int}` | WAKE Main Gondola（廂型纜車）；只能引用內建 `wake/` 幀，Renderer 只取來源 `y=21..127` |
 | `fullscreen.animation` | `{kind: boot\|shutdown, frame_index: int}` | lifecycle client；只能引用內建對應幀，asset 缺件／非法索引回 Blank |
 
 `main.error` 的安全摘要行為仍按 `display_spec.md` §7.3；Renderer 若尚未支援，M7 Developer 補齊。`status.activity` 的 `icon_frame`、`main.wake` 與 `fullscreen.animation` 的 index 必須由素材實際幀數驗證，不能透過任意 path 載入。StatusBar 的右側能力圖示由 RM startup snapshot 一次注入；沒有 snapshot 時 Normal 不應搶先露出。

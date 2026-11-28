@@ -43,6 +43,25 @@ class MQTTClient:
         self._connected = False
         self._stopping = False
         self.last_error_code: str | None = None
+        self._connection_listeners: list = []
+
+    def add_connection_listener(self, callback) -> None:
+        if callback not in self._connection_listeners:
+            self._connection_listeners.append(callback)
+
+    def remove_connection_listener(self, callback) -> None:
+        if callback in self._connection_listeners:
+            self._connection_listeners.remove(callback)
+
+    def _set_connected(self, connected: bool) -> None:
+        if self._connected == connected:
+            return
+        self._connected = connected
+        for callback in tuple(self._connection_listeners):
+            try:
+                callback(connected)
+            except Exception:
+                pass
 
     def is_connected(self) -> bool:
         return self._connected and self._client is not None and self._client.is_connected()
@@ -57,7 +76,7 @@ class MQTTClient:
 
     async def stop(self) -> None:
         self._stopping = True
-        self._connected = False
+        self._set_connected(False)
         if self._run_task is not None:
             self._run_task.cancel()
             try:
@@ -151,23 +170,23 @@ class MQTTClient:
                         if event_client is not client:
                             continue
                         if code == "connected":
-                            self._connected = True
+                            self._set_connected(True)
                             self.last_error_code = None
                             delay = 1.0
                             continue
-                        self._connected = False
+                        self._set_connected(False)
                         self._report(code)
                         break
                 except asyncio.CancelledError:
                     raise
                 except (ssl.SSLError, ssl.CertificateError):
-                    self._connected = False
+                    self._set_connected(False)
                     self._report("MQTT_TLS_ERROR")
                 except (OSError, TimeoutError, ValueError):
-                    self._connected = False
+                    self._set_connected(False)
                     self._report("MQTT_BROKER_UNAVAILABLE")
                 finally:
-                    self._connected = False
+                    self._set_connected(False)
                     if client is not None:
                         await asyncio.to_thread(client.disconnect)
                         await asyncio.to_thread(client.loop_stop)

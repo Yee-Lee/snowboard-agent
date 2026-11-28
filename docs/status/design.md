@@ -1,9 +1,9 @@
 # Current design status
 
-- Updated: 2026-11-24
+- Updated: 2026-11-28
 - Owner: Designer
 - Scope: M7 Display UX 完整化
-- State: **M7 Design complete；交 Tester**。USER 確認本輪設計可完成整理；選定畫面、資料來源、邊界與 fallback 以 [`display_spec.md` §7](../display_spec.md#7-m7-選定的-display-ux) 為正式權威，Ch 8 §12 固定新增 hint 接線，M7 §9 固定工作包。D10 流程、D12 深色狀態欄、D13 十種圖示與 D14 SI-03／05 動態均已整理於 Core；SI-06 單色沙漏與開機／關機／WAKE Main 素材也在 Core 工作樹，但 `src/` 素材待 Pi Verify 後提交。對話採輸入淡藍靠右、回答白色靠左；新增安全文字採每 120 ms、最多 20 步的可取消打字機揭露。此效果需要 Developer 新增 Presenter task 與 transcript Renderer；目前 runtime 尚未整合。Tester 下一步編寫直接對應內容來源、隱私、逐字中止、動畫 lifecycle、OLED 可讀性與更新成本風險的 M7 Test Spec；Pi／SSD1351 的實體判讀留在 Verify。
+- State: **M7 Accepted**。Designer 已接收修正版驗收結果，涵蓋過期回合中斷修正、Pi 5 同內容自動測試、SSD1351 整合及 USER 視覺判讀。USER 選定的 **WAKE Gondola `v2.0`（12 幀 / 996 ms）** 與 **12 px Regular / 16 px 行高 / 最多 6 行** 對話排版已在實機確認。[正式 Verify 結果](../test_spec/test_spec_M7.md#42-修正版-verify--pass)
 
 ## 已有輸入
 

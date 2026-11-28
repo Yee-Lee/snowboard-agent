@@ -1,0 +1,8 @@
+# M7 Shutdown Animation - 3-Color (Titanium Grey + Alpine Blue + Deep Burgundy Centerline) (v1.5)
+Version: v1.5
+Name: shutdown
+Target Layout: LYT-FULLSCREEN (128x128 RGB OLED)
+Palette: Matching Boot v1.2 (Titanium Grey + Alpine Steel Blue + Deep Burgundy Centerline & Zipper Pull).
+Frame Count: 21 (frame_00.png to frame_20.png)
+Exact Durations (ms): [160, 130, 130, 130, 130, 130, 120, 120, 120, 140, 130, 130, 120, 120, 120, 120, 120, 120, 120, 130, 380]
+Total Duration: 2920 ms

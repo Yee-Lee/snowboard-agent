@@ -29,7 +29,11 @@ rpi-audio = [
 m5-mqtt = ["paho-mqtt==2.1.0"]
 
 [tool.setuptools.package-data]
-"sbd.core.display" = ["assets/fonts/*"]
+"sbd.core.display" = [
+    "assets/fonts/*",
+    "assets/icons/m7/*",
+    "assets/animations/m7/**",
+]
 
 [tool.pytest.ini_options]
 minversion = "7.0"

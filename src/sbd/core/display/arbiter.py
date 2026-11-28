@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 
 from sbd.core.display.base import DisplayDevice
 from sbd.core.display.hints import DisplayHint, DisplayHintError, UnknownDisplaySlot
@@ -27,6 +28,27 @@ class DisplayArbiter:
         self._ever_started = False
         self._rendering_enabled = True
         self._thread_id: int | None = None
+        self._fullscreen_listeners: list[Callable[[bool, str | None], None]] = []
+
+    @property
+    def fullscreen_active(self) -> bool:
+        return self._fullscreen_owner is not None
+
+    @property
+    def fullscreen_owner(self) -> str | None:
+        return self._fullscreen_owner
+
+    def add_fullscreen_listener(
+        self, callback: Callable[[bool, str | None], None]
+    ) -> None:
+        if callback not in self._fullscreen_listeners:
+            self._fullscreen_listeners.append(callback)
+
+    def remove_fullscreen_listener(
+        self, callback: Callable[[bool, str | None], None]
+    ) -> None:
+        if callback in self._fullscreen_listeners:
+            self._fullscreen_listeners.remove(callback)
 
     async def start(self) -> None:
         self._thread_id = threading.get_ident()
@@ -70,6 +92,26 @@ class DisplayArbiter:
         if self._fullscreen_owner is None:
             self._render_current()
 
+    def write_normal(
+        self,
+        *,
+        state_hint: DisplayHint,
+        main_hint: DisplayHint | None,
+    ) -> None:
+        """Atomically validate and update both the state slot and Main."""
+        if not self._ready_for_write():
+            return
+        if not isinstance(state_hint, DisplayHint) or not self._valid_hint(state_hint):
+            return
+        if main_hint is not None and (
+            not isinstance(main_hint, DisplayHint) or not self._valid_hint(main_hint)
+        ):
+            return
+        self._slots["state"] = state_hint
+        self._main = main_hint
+        if self._fullscreen_owner is None:
+            self._render_current()
+
     def request_fullscreen(self, owner_id: str, hint: DisplayHint) -> bool:
         if not self._ready_for_write():
             return False
@@ -79,8 +121,11 @@ class DisplayArbiter:
             return False
         if not self._valid_hint(hint):
             return False
+        newly_acquired = self._fullscreen_owner is None
         self._fullscreen_owner = owner_id
         self._fullscreen = hint
+        if newly_acquired:
+            self._notify_fullscreen(True, owner_id)
         self._render_current()
         return True
 
@@ -89,12 +134,23 @@ class DisplayArbiter:
             return
         if owner_id != self._fullscreen_owner:
             return
+        # Notify listeners before clearing _fullscreen_owner so backing-model
+        # updates (e.g. flushing final safe transcript text) fold into the
+        # single atomic render below without extra show() calls.
+        self._notify_fullscreen(False, owner_id)
         self._fullscreen_owner = None
         self._fullscreen = None
         self._render_current()
 
     def snapshot(self) -> RenderModel:
         return self._model()
+
+    def _notify_fullscreen(self, active: bool, owner_id: str | None) -> None:
+        for callback in tuple(self._fullscreen_listeners):
+            try:
+                callback(active, owner_id)
+            except Exception:
+                self._logger.warning("Fullscreen listener raised", exc_info=True)
 
     def _ready_for_write(self) -> bool:
         self._assert_loop_thread()

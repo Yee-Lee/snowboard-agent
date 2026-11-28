@@ -1,0 +1,9 @@
+# M7 Wake Animation - 2D Iconic Gondola + Cold Glacier Mountains (v2.0)
+Version: v2.0
+Name: wake
+Target Layout: Normal Layout (Main region y=21..127; StatusBar composited dynamically by Oled128Renderer)
+Palette: Titanium Grey cabin frame/roof + Alpine Steel Blue lower shell + Deep Burgundy waist stripe & clamp core; colder arctic cyan-blue mountains & snowy base.
+Direction & Cadence: 3 Gondola cabins ascending from bottom-right to top-left, 1 cabin/sec (12 frames @ 83ms = 996ms), with "走一段搖一段" pendulum sway (+14.5° to -8.5°).
+Frame Count: 12 (frame_00.png to frame_11.png)
+Exact Durations (ms): [83, 83, 83, 83, 83, 83, 83, 83, 83, 83, 83, 83]
+Total Duration: 996 ms

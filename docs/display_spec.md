@@ -236,7 +236,7 @@ Display failure 不得使 session 進入 ERROR，也不得改變既有 process e
 
 ### 7.2 版面、色彩與圖示
 
-Normal 畫面使用 `(0,0,128,20)` StatusBar、`y=20` 的 1 px 分隔線與 `(0,21,128,107)` Main。左側狀態圖示為 `(4,4,12,12)`；12 px Medium 文案從 `(20,2)` 起。右側依序是工具、語音、視覺三個 `(16,16)` 能力圖示，左上角分別在 `(70,2)`、`(89,2)`、`(108,2)`。Main 正文安全區 `(4,24,120,100)`、14 px Regular、20 px 行高，最多五行。待命 Main 除 `y=105` 的音量／訊息連線 footer 外留白，不在 Main 重複能力圖示或文字。
+Normal 畫面使用 `(0,0,128,20)` StatusBar、`y=20` 的 1 px 分隔線與 `(0,21,128,107)` Main。左側狀態圖示為 `(4,4,12,12)`；12 px Medium 文案從 `(20,2)` 起。右側依序是工具、語音、視覺三個 `(16,16)` 能力圖示，左上角分別在 `(70,2)`、`(89,2)`、`(108,2)`。Main 對話正文安全區 `(4,24,120,100)`、12 px Regular、16 px 行高，最多六行（既有 M3–M6 `main.text` 維持 14 px 相容）。待命 Main 除 `y=105` 的音量／訊息連線 footer 外留白，不在 Main 重複能力圖示或文字。
 
 通常 StatusBar 黑底、文字與左側圖示白色；右側能力啟用為 `#2E89FF`、停用為 `#8A2D35`，不畫斜線。`觀看` 與 tool primary `工具` 期間整條 StatusBar 為深綠 `#14563E`、文字與左圖示 `#E9FFF2`；SM 已接受 interrupt 並開始收斂時為深黃 `#8B671F`、文字與左圖示 `#FFF5D8`。彩色背景期間三個能力圖示仍保留啟用／停用語義，啟用為亮白、停用為 38% 不透明度的亮白疊在當前背景；活動結束即恢復藍／暗紅。錯誤圖示採實心警示三角及中央鏤空驚嘆號；錯誤文字仍為「錯誤」，不只靠顏色示警。
 
@@ -247,7 +247,7 @@ Normal 畫面使用 `(0,0,128,20)` StatusBar、`y=20` 的 1 px 分隔線與 `(0,
 | 權威情境 | StatusBar | Main 可見內容 |
 | :--- | :--- | :--- |
 | 真正進 `IDLE` | SI-01 `待命`、黑底 | 清除本輪；底部左顯示實際音量 `音量 0–100%` 或 `音量 --`，右顯示 MQTT `訊息 已連／未連／未啟` |
-| `WAKE` | SI-02 `準備中`、黑底 | 清除待命 footer 與上一輪；播放吊椅 Main 場景，尚未宣稱開始收音 |
+| `WAKE` | SI-02 `準備中`、黑底 | 清除待命 footer 與上一輪；播放 Gondola（廂型纜車）Main 場景，尚未宣稱開始收音 |
 | 單一 `PERCEPTION listen／read／look` | SI-03 `聆聽`／SI-04 `讀取`／SI-05 `觀看`；只有 look 為綠底 | 已接受的使用者輸入在本輪對話中顯示；look 的中間 observation 不直接顯示；不新增「輸入中／查看中」提示行 |
 | `THINK` | SI-06 `思考中`、黑底 | 保留本輪對話，不重複追加輸入；實際 streaming speak 開始時立即改為 `回答` |
 | `ACTION speak` 或 tool feedback speech | SI-07 `回答`、黑底 | 追加已驗證、實際準備交給 Speak 的回答；無「說話：」前綴 |
@@ -257,7 +257,7 @@ Normal 畫面使用 `(0,0,128,20)` StatusBar、`y=20` 的 1 px 分隔線與 `(0,
 
 `ACTION rest` 是內部收尾，保留上一個可見活動直到真正進 IDLE。這些活動 label 是已驗證投影，不新增 SM state；不能單靠 `StateChanged` 猜 `PERCEPTION` 來源、ACTION kind、tool feedback 或已接受 interrupt。必須由具 session／turn freshness 的 SM 只讀投影或等價 observer 取得，過期資料不得改畫面。同一活動切換造成 StatusBar 與 Main 同時變化時，兩者以一個 Normal frame 呈現，不能先露出錯配的狀態／內容。能力取 RM startup snapshot：工具=`tool`、語音=`listen && speak`、視覺=`look`；不把它當成即時 backend 健康。音量讀實際 VolumeControl；訊息連線只表示同一 MQTT adaptor 的 policy／連線狀態，不代表 Wi-Fi 或 Internet。這些資料只在來源實值改變時更新；無權威值就顯示既定未知樣式，不猜測。Error observer 只把安全 fault code 映成固定短句：audio=`音訊暫不可用`、asr=`語音辨識未完成`、llm=`思考未完成`、tts=`語音輸出未完成`、input=`輸入暫不可用`；其他或無前導 code 一律 `操作未完成`，不顯示 exception／traceback。
 
-Main 對話僅保留**目前一輪**。使用者已接受的輸入為淡藍 `#74BEFF`、靠右；已驗證的回答或安全工具結果為白色、靠左。無氣泡底、分隔線或獨立動作提示。新增內容從底部進入；超過五個可見行時最舊行向上移出，不縮小字級，也不保存跨回合歷史。依實際 glyph pixel width 換行，句末標點不得單獨落在新行開頭；缺 glyph 使用 `□`。空白／sanitization 後為空的內容不新增段落，不清除其他已接受段落。`SET-SHOW-SESSION-CONTENT=false` 時隱藏全部本輪輸入、回答、工具結果及其逐字效果，但狀態、待命資訊與安全錯誤仍顯示。Renderer 不接受 raw LLM output、tool arguments、exception 或過期 turn。
+Main 對話僅保留**目前一輪**。使用者已接受的輸入為淡藍 `#74BEFF`、靠右；已驗證的回答或安全工具結果為白色、靠左。無氣泡底、分隔線或獨立動作提示。新增內容從底部進入；超過六個可見行時最舊行向上移出，不縮小字級，也不保存跨回合歷史。依實際 glyph pixel width 換行，句末標點不得單獨落在新行開頭；缺 glyph 使用 `□`。空白／sanitization 後為空的內容不新增段落，不清除其他已接受段落。`SET-SHOW-SESSION-CONTENT=false` 時隱藏全部本輪輸入、回答、工具結果及其逐字效果，但狀態、待命資訊與安全錯誤仍顯示。Renderer 不接受 raw LLM output、tool arguments、exception 或過期 turn。
 
 ### 7.4 打字機效果
 
@@ -271,6 +271,6 @@ Main 對話僅保留**目前一輪**。使用者已接受的輸入為淡藍 `#74
 
 Runtime 素材留在 `src/sbd/core/display/assets/`：`icons/m7/status_*.png`、能力圖示與 `animations/m7/{boot,shutdown,wake,status_icons/si_03_listen,status_icons/si_05_look,status_icons/si_06_think}/frame_*.png`。逐格 PNG 與各 `motion.txt` 是素材輸入；GIF 只供設計檢查，不進 runtime。Boot 14 幀、約 1.87 秒；shutdown 21 幀、約 2.92 秒；WAKE Main 12 幀、約 996 ms 循環；SI-03／05 各五幀、約 1.08／1.26 秒循環；SI-06 八幀、約 1.38 秒循環。`motion.txt` 記錄候選幀間隔，畫面更新可由 runtime 在負載下略過過期幀，不能排隊補播或拖慢主流程。
 
-Boot／shutdown 使用 Fullscreen stable owner、bounded best effort；Boot 不延後 App ready，shutdown 不為播完動畫延後 reverse-stop，任何取消、缺件或失敗回 Blank，最後面板全黑。WAKE 使用 Normal Main；現有 128×128 WAKE 圖幀包含舊版 StatusBar 像素，**只取其 `y=21..127` 的 Main 部分**，StatusBar 必須依最新活動與能力重新合成。WAKE 動畫與同場景音訊／conversation start 並行，離開 WAKE 立即停止；缺件時 Main 可用靜態首幀，若首幀亦缺則 Main 留黑但 StatusBar 仍顯示 `準備中`。各左側小動畫不取得 Fullscreen owner。Normal model 在 Fullscreen active 時可更新 backing model，但不得 flush；release 後只顯示最新模型。不同 Fullscreen owner 競爭仍拒絕且不排隊，沒有新 preemption。
+Boot／shutdown 使用 Fullscreen stable owner、bounded best effort；Boot 不延後 App ready，shutdown 不為播完動畫延後 reverse-stop，任何取消、缺件或失敗回 Blank，最後面板全黑。WAKE 使用 Normal Main；128×128 WAKE Gondola 圖幀只取其 `y=21..127` 的 Main 部分，StatusBar 必須依最新活動與能力重新合成。WAKE 動畫與同場景音訊／conversation start 並行，離開 WAKE 立即停止；缺件時 Main 可用靜態首幀，若首幀亦缺則 Main 留黑但 StatusBar 仍顯示 `準備中`。各左側小動畫不取得 Fullscreen owner。Normal model 在 Fullscreen active 時可更新 backing model，但不得 flush；release 後只顯示最新模型。不同 Fullscreen owner 競爭仍拒絕且不排隊，沒有新 preemption。
 
 真正進 IDLE 後 60 秒沒有新的對話 state transition，lifecycle client 以 `app.lifecycle.idle` 取得 `fullscreen.blank` 使 OLED 全黑。音量／MQTT backing value 可更新但不喚亮畫面；WAKE 到來先準備最新 Normal model 再 release idle blank。idle timer、WAKE／狀態動畫與打字機 task 在離開有效活動、Display stop、shutdown 或取消時收斂；Display failure 不改 session state 或 exit code。實機需判讀小圖、深色能力停用辨識、閃爍與 update cost；這些是 Verify 的產品風險，不是額外文件簽核。

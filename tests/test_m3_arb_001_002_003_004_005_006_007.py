@@ -108,39 +108,59 @@ def test_m3_arb_005() -> None:
 
 
 def test_m3_arb_006() -> None:
+    from sbd.core.display.session import SessionDisplay
+    from types import SimpleNamespace
+
     async def scenario():
         arbiter = DisplayArbiter(MockDisplay(DisplayConfig()), RendererSpy())
         await arbiter.start()
         with pytest.raises(UnknownDisplaySlot):
             arbiter.write_status_slot("unknown", None)
-        status = StatusBar(arbiter, EventBus())
+        bus = EventBus()
+        status = StatusBar(arbiter, bus)
+        session = SessionDisplay(arbiter, bus, SimpleNamespace(), status_bar=status)
         await status.start()
-        assert arbiter.snapshot().status_slots[0][1].data["state"] == "IDLE"
+        await session.start()
+        assert arbiter.snapshot().status_slots == ()
+        session.set_capabilities({"tool": False, "listen": True, "speak": True, "look": False})
+        assert arbiter.snapshot().status_slots[0][1].template == "status.activity"
+        assert arbiter.snapshot().status_slots[0][1].data["activity"] == "IDLE"
+        await session.stop()
         await status.stop()
     _run(scenario())
 
 
 def test_recovered_idle_clears_asr_error_but_error_state_preserves_it() -> None:
-    from sbd.core.events import StateChanged
+    from types import SimpleNamespace
+    from sbd.core.display.session import SessionDisplay
     from sbd.core.faults import BackendDisposition, ComponentSystemFault
+    from sbd.core.state_manager.manager import DisplayProjection
 
     async def scenario():
         bus = EventBus()
         arbiter = DisplayArbiter(MockDisplay(DisplayConfig()), RendererSpy())
         await arbiter.start()
         status = StatusBar(arbiter, bus)
+        session = SessionDisplay(arbiter, bus, SimpleNamespace(), status_bar=status)
+        session.set_capabilities({"tool": False, "listen": True, "speak": True, "look": False})
         await status.start()
-        await bus.publish(ComponentSystemFault.create(
+        await session.start()
+        event = ComponentSystemFault.create(
             where="perception.listen", code="ASR_PROTOCOL_FAILED",
             backend=BackendDisposition.REBUILD_REQUIRED,
             recovery_keys=("backend.perception.listen.asr",),
-        ).to_event())
-        await bus.publish(StateChanged("PERCEPTION", "ERROR"))
-        assert dict(arbiter.snapshot().status_slots)["error"].data["category"] == "asr"
-        await bus.publish(StateChanged("ERROR", "IDLE"))
-        slots = dict(arbiter.snapshot().status_slots)
-        assert "error" not in slots
-        assert slots["state"].data["state"] == "IDLE"
+        ).to_event()
+        await bus.publish(event)
+        session.on_projection(DisplayProjection("error", "ERROR", "ERROR", "s1", 1, error_code=event.code))
+        snap = arbiter.snapshot()
+        assert dict(snap.status_slots)["state"].data["activity"] == "ERROR"
+        assert snap.main is not None and snap.main.template == "main.error"
+        assert snap.main.data == {"category": "asr", "summary": "語音辨識未完成"}
+        session.on_projection(DisplayProjection("idle", "IDLE", "IDLE", None, 0))
+        snap = arbiter.snapshot()
+        assert dict(snap.status_slots)["state"].data["activity"] == "IDLE"
+        assert snap.main is not None and snap.main.template == "main.dashboard"
+        await session.stop()
         await status.stop()
         await arbiter.stop()
 

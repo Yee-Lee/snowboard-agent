@@ -41,6 +41,32 @@ logger = logging.getLogger(__name__)
 ASR_FAILURE_NOTICE = "語音辨識發生錯誤，請按按鈕重新開始。"
 
 
+@dataclass(frozen=True, slots=True)
+class DisplayProjection:
+    """Read-only, freshness-tagged authoritative activity projection for Display."""
+
+    event: Literal[
+        "idle",
+        "wake",
+        "perception",
+        "perception_input",
+        "think",
+        "action_speak",
+        "action_tool",
+        "action_tool_result",
+        "action_tool_feedback",
+        "action_rest",
+        "interrupt",
+        "error",
+    ]
+    state: State
+    activity: str
+    session_id: str | None = None
+    turn_id: int = 0
+    text: str | None = None
+    error_code: str | None = None
+
+
 @dataclass(slots=True)
 class _PendingConvergence:
     trigger: Literal["rest", "interrupt", "error", "shutdown"]
@@ -84,6 +110,8 @@ class StateManager:
         self._tool_feedback = dict(tool_feedback) if tool_feedback is not None else None
         self._mqtt_read_only = bool(config and config.adaptors.mqtt.policy.enabled)
         self._feedback_display = None
+        self._display_observers: list[Any] = []
+        self._last_error_code: str | None = None
 
         self._state: State = "IDLE"
         self._session: SessionContext | None = None
@@ -129,6 +157,63 @@ class StateManager:
     def set_feedback_display(self, callback) -> None:
         """Attach the optional fixed-speech projection owned by SessionDisplay."""
         self._feedback_display = callback
+
+    def add_display_observer(self, callback) -> None:
+        """Register a read-only display projection observer."""
+        if callback not in self._display_observers:
+            self._display_observers.append(callback)
+
+    def remove_display_observer(self, callback) -> None:
+        """Unregister a read-only display projection observer."""
+        if callback in self._display_observers:
+            self._display_observers.remove(callback)
+
+    def display_projection(self) -> DisplayProjection:
+        """Return a read-only freshness-tagged snapshot of the active display activity."""
+        session = self._session
+        session_id = None if session is None else session.session_id
+        turn_id = 0 if session is None else session.turn_id
+        if self._state == "IDLE":
+            return DisplayProjection("idle", "IDLE", "IDLE", None, 0)
+        if self._state == "ERROR":
+            return DisplayProjection(
+                "error", "ERROR", "ERROR", session_id, turn_id,
+                error_code=self._last_error_code,
+            )
+        if self._pending is not None and self._pending.trigger == "interrupt":
+            return DisplayProjection("interrupt", self._state, "INTERRUPT", session_id, turn_id)
+        if self._state == "WAKE":
+            return DisplayProjection("wake", "WAKE", "WAKE", session_id, turn_id)
+        if self._state == "PERCEPTION":
+            selected = () if session is None else session.selected_perceptions
+            activity = (
+                "LOOK" if "look" in selected
+                else "READ" if "read" in selected
+                else "LISTEN"
+            )
+            return DisplayProjection("perception", "PERCEPTION", activity, session_id, turn_id)
+        if self._state == "THINK":
+            return DisplayProjection("think", "THINK", "THINK", session_id, turn_id)
+        # ACTION
+        if session is not None and session.action_phase == "tool_feedback":
+            return DisplayProjection("action_tool_feedback", "ACTION", "ANSWER", session_id, turn_id)
+        if session is not None and session.action_phase == "post_action_rest":
+            return DisplayProjection("action_rest", "ACTION", "IDLE", session_id, turn_id)
+        if session is not None and session.llm_response is not None:
+            kind = session.llm_response.action_kind
+            if kind == "tool":
+                return DisplayProjection("action_tool", "ACTION", "TOOL", session_id, turn_id)
+            if kind == "rest":
+                return DisplayProjection("action_rest", "ACTION", "IDLE", session_id, turn_id)
+            return DisplayProjection("action_speak", "ACTION", "ANSWER", session_id, turn_id)
+        return DisplayProjection("action_speak", "ACTION", "ANSWER", session_id, turn_id)
+
+    def _notify_display(self, projection: DisplayProjection) -> None:
+        for observer in tuple(self._display_observers):
+            try:
+                observer(projection)
+            except Exception:
+                logger.warning("Display projection observer raised", exc_info=True)
 
     def set_wake_listener(self, control: WakeListenerControl | None) -> None:
         if self._wake_set or self._stopping or self._shutting_down:
@@ -312,6 +397,7 @@ class StateManager:
                 raise StateManagerInvariantViolation(
                     "non-recovery system fault declared recovery keys"
                 )
+            self._last_error_code = item.code
             await self._transition("ERROR", trigger="error")
             return
         if isinstance(item, ShutdownRequested):
@@ -396,10 +482,33 @@ class StateManager:
             logger.warning("P5 terminal fact status=%s state=%s kind=%s", fact.status, self._state, fact.kind)
         if isinstance(fact, PerceptionResult):
             self._session.perception_results.append(fact)
+            if fact.status == "ok" and fact.kind in {"listen", "read"} and type(fact.text) is str:
+                self._notify_display(DisplayProjection(
+                    "perception_input",
+                    self._state,
+                    "READ" if fact.kind == "read" else "LISTEN",
+                    fact.session_id,
+                    fact.turn_id,
+                    text=fact.text,
+                ))
         elif isinstance(fact, LLMResponse):
             self._session.llm_response = fact
         else:
             self._session.action_completed = fact
+            if (
+                fact.kind == "tool"
+                and fact.status == "ok"
+                and type(fact.result) is dict
+                and type(fact.result.get("display_text")) is str
+            ):
+                self._notify_display(DisplayProjection(
+                    "action_tool_result",
+                    self._state,
+                    "TOOL",
+                    fact.session_id,
+                    fact.turn_id,
+                    text=fact.result["display_text"],
+                ))
 
     async def _handle_task_completed(self, notice: _TaskCompleted) -> None:
         record = self._in_flight.get(notice.correlation_id)
@@ -572,6 +681,15 @@ class StateManager:
         elif new_state == "ACTION":
             await self._enter_action()
         elif new_state == "ERROR":
+            session = self._session
+            self._notify_display(DisplayProjection(
+                "error",
+                "ERROR",
+                "ERROR",
+                None if session is None else session.session_id,
+                0 if session is None else session.turn_id,
+                error_code=self._last_error_code,
+            ))
             await self._begin_convergence(trigger or "error")
 
     async def _enter_wake(self, source: Literal["button", "wake_word", "external_message"], message: ExternalMessageArrived | None = None) -> None:
@@ -590,6 +708,9 @@ class StateManager:
             await self._suspend_wake()
             self._session.selected_perceptions = ("listen",)
         await self._transition("WAKE")
+        self._notify_display(DisplayProjection(
+            "wake", "WAKE", "WAKE", self._session.session_id, self._session.turn_id,
+        ))
         self._start_conversation_open()
         async def timer(sid: str) -> None:
             await asyncio.sleep(self._wake_ack_seconds)
@@ -600,6 +721,8 @@ class StateManager:
         self._cancel_wake_timer()
         await self._close_read()
         self._session = None
+        self._last_error_code = None
+        self._notify_display(DisplayProjection("idle", "IDLE", "IDLE", None, 0))
         await self._resume_wake()
 
     async def _suspend_wake(self) -> None:
@@ -745,6 +868,14 @@ class StateManager:
             self._read_open = (self._session.session_id, self._session.turn_id)
         session_id = self._session.session_id
         turn_id = self._session.turn_id
+        activity = (
+            "LOOK" if "look" in selected
+            else "READ" if "read" in selected
+            else "LISTEN"
+        )
+        self._notify_display(DisplayProjection(
+            "perception", "PERCEPTION", activity, session_id, turn_id,
+        ))
         for kind in selected:
             worker = self._workers.perception(kind)
             self._start_worker("perception", kind, worker,
@@ -777,6 +908,9 @@ class StateManager:
         dispatch_status = (self._session.last_dispatch_status
             if self._session.selected_perceptions == ("listen",) and
             self._session.last_dispatch_generation == generation else None)
+        self._notify_display(DisplayProjection(
+            "think", "THINK", "THINK", session_id, turn_id,
+        ))
         self._start_worker("think", "reasoner", worker,
             lambda cid: worker.reason(
                 session_id, turn_id, cid, results, pending,
@@ -797,6 +931,20 @@ class StateManager:
         worker = self._workers.action(response.action_kind)
         session_id = self._session.session_id
         turn_id = self._session.turn_id
+        if response.action_kind == "speak":
+            text = response.action_payload.get("text") if type(response.action_payload) is dict else None
+            self._notify_display(DisplayProjection(
+                "action_speak", "ACTION", "ANSWER", session_id, turn_id,
+                text=text if type(text) is str else None,
+            ))
+        elif response.action_kind == "tool":
+            self._notify_display(DisplayProjection(
+                "action_tool", "ACTION", "TOOL", session_id, turn_id,
+            ))
+        else:
+            self._notify_display(DisplayProjection(
+                "action_rest", "ACTION", "IDLE", session_id, turn_id,
+            ))
         self._start_worker("action_primary", response.action_kind, worker,
             lambda cid: worker.execute(session_id, turn_id, cid, response.action_payload))
 
@@ -917,6 +1065,10 @@ class StateManager:
                 self._session.last_dispatch_generation = self._session.conversation_generation
                 self._session.action_phase = "tool_feedback"
                 speech = self._tool_feedback[status]
+                self._notify_display(DisplayProjection(
+                    "action_tool_feedback", "ACTION", "ANSWER",
+                    self._session.session_id, self._session.turn_id, text=speech,
+                ))
                 if self._feedback_display is not None:
                     self._feedback_display(speech)
                 worker = self._workers.action("speak")
@@ -936,6 +1088,10 @@ class StateManager:
                 await self._begin_convergence("rest")
             elif route == "END_SESSION":
                 self._session.action_phase = "post_action_rest"
+                self._notify_display(DisplayProjection(
+                    "action_rest", "ACTION", "IDLE",
+                    self._session.session_id, self._session.turn_id,
+                ))
                 response = LLMResponse(
                     action_kind="rest",
                     action_payload={},
@@ -1053,6 +1209,11 @@ class StateManager:
                     record.cancel_requested = True
                 await self._converger.converge(tuple(self._in_flight.values()), "shutdown")
             return
+        if trigger == "interrupt" and self._session is not None:
+            self._notify_display(DisplayProjection(
+                "interrupt", self._state, "INTERRUPT",
+                self._session.session_id, self._session.turn_id,
+            ))
         for record in self._in_flight.values():
             record.cancel_requested = True
         result: ConvergenceResult = await self._converger.converge(tuple(self._in_flight.values()), trigger)

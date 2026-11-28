@@ -56,3 +56,6 @@ tests/fixtures/m6_yolo/
 *.sqlite
 *.sqlite3
 *.ses
+
+# Local M7 visual review link; its external target is never tracked.
+/.m7_design/

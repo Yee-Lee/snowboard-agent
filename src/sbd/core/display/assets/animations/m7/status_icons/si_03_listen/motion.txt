@@ -1,0 +1,7 @@
+# SI-03 Listen: microphone with side sound waves
+Target: 12x12 StatusBar icon at (4,4). Five white/transparent frames, 1080 ms cycle.
+Motion: no waves -> short arcs on both sides -> short and outer arcs -> outer arcs -> no waves.
+Durations (ms): 240, 160, 240, 160, 280. Repeat only while listen is active.
+The waves indicate listening activity; they do not track input loudness or claim speech detection.
+Stop immediately when listening ends, on accepted interrupt, fullscreen cover or Display stop.
+Fallback: status_listen.png. Only the 12x12 icon region changes.

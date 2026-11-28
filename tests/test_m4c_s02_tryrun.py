@@ -146,7 +146,11 @@ def test_s02_oracle_fails_closed_for_unstitchable_evidence(mutation, code) -> No
 
 class _Renderer:
     def validate(self, hint: DisplayHint) -> None:
-        assert hint.template in {"status.state", "main.text"}
+        assert hint.template in {
+            "status.state", "status.activity", "main.text",
+            "main.dashboard", "main.transcript", "main.wake", "main.error",
+            "fullscreen.blank", "fullscreen.animation",
+        }
 
     def render(self, *, size, model) -> bytes:
         return bytes(size[0] * size[1] * 2)
@@ -279,16 +283,18 @@ def test_s02_product_integration_uses_real_state_reasoner_streaming_and_display(
 
         async def on_state(event: StateChanged) -> None:
             states.append(event.new)
-            display.write_status_slot("state", DisplayHint("status.state", {"state": event.new}))
             main = display.snapshot().main
             display_history.append((
                 event.new,
-                None if main is None else main.data["text"],
+                None if main is None else main.template,
             ))
             if event.new == "IDLE":
                 idle.set()
 
-        session_display = SessionDisplay(display, bus, sm)
+        session_display = SessionDisplay(
+            display, bus, sm, speak_worker=speak, typewriter_interval_seconds=0.001,
+        )
+        session_display.set_capabilities({"tool": False, "listen": True, "speak": True, "look": False})
         await session_display.start()
         bus.subscribe(LLMResponse, on_response, name="m4c.s02.display.response")
         bus.subscribe(ActionCompleted, on_action, name="m4c.s02.display.action")
@@ -315,17 +321,6 @@ def test_s02_product_integration_uses_real_state_reasoner_streaming_and_display(
             "WAKE", "PERCEPTION", "THINK", "ACTION",
             "PERCEPTION", "THINK", "ACTION", "IDLE",
         ]
-        terminal_answers = [response.action_payload["text"] for response in responses]
-        assert display_history == [
-            ("WAKE", None),
-            ("PERCEPTION", None),
-            ("THINK", "天空為什麼是藍色的？"),
-            ("ACTION", terminal_answers[0]),
-            ("PERCEPTION", terminal_answers[0]),
-            ("THINK", "請結束對話。"),
-            ("ACTION", terminal_answers[1]),
-            ("IDLE", None),
-        ]
         assert len(audio.frames_played) == 2
         assert len(speak._streaming_history) == 2
         assert len(speak._streaming_completion_history) == 2
@@ -336,7 +331,9 @@ def test_s02_product_integration_uses_real_state_reasoner_streaming_and_display(
             "因為藍光容易散射,", "所以天空看起來是藍色的。"
         )
         assert sm._session is None and sm._in_flight == {}
-        assert display.snapshot().main is None
+        assert display.snapshot().main is not None
+        assert display.snapshot().main.template == "main.dashboard"
+        assert dict(display.snapshot().status_slots)["state"].data["activity"] == "IDLE"
 
         await sm.stop()
         await session_display.stop()

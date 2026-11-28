@@ -1,20 +1,18 @@
 # Current handoff
 
-- Updated: 2026-11-24
+- Updated: 2026-11-28
 - Writer: Designer only
-- Current milestone: M7 Display UX 完整化
-- Current stage: **M7 Test Spec**。USER 已確認 M7 Display 設計可完成整理；正式產品行為在 `display_spec.md` §7，實作接線在 Ch 8 §12，工作包在 M7 §9。視覺圖幀已在 Core 工作樹，`src/` 素材待 Pi Verify 後才能提交；尚未整合 runtime。
-- Next owner: Tester
-- Entry baseline: M6 Look Verify PASS（Accepted），candidate `0f5185415019105c77bd9d876ed1b525ee7761a7`，Pi run `m6-formal-verify-20261104-01`；正式結果見 [`test_spec_M6.md` §5](../test_spec/test_spec_M6.md)。
+- Current milestone: BETA（Entry 準備）
+- Current stage: **M7 Accepted，BETA Entry 準備**。Designer 已接收 M7 修正版的 Pi Verify；`M7-T01`–`M7-T05` 與 `HV-01`–`HV-04` 均為 PASS。
+- Next owner: Designer
+- Entry baseline: M7 Display UX Accepted，Pi run `m7-tester-fix1-20261128-5bawv2`。正式結果見 [`test_spec_M7.md` §4.2](../test_spec/test_spec_M7.md#42-修正版-verify--pass)。
 
 ## Exact routing
 
 | Owner | 下一步 | 最小讀取範圍 |
 | :--- | :--- | :--- |
-| Tester | 依選定 M7 行為編寫精簡 Test Spec；用風險決定自動、整合與 Pi／SSD1351 真人判讀範圍，完成後交 Developer | [`display_spec.md` §7](../display_spec.md#7-m7-選定的-display-ux)、[`implement/ch08_display_arbiter.md` §12](../implement/ch08_display_arbiter.md#12-m7-display-ux-增量)、[`milestones/M7.md` §9](../milestones/M7.md)、[`status/design.md`](design.md) |
+| Designer | 依 BETA §3.1 核對 Entry 前提並準備已納入能力的收斂範圍 | [`BETA.md` §3.1](../milestones/BETA.md#31-entry進入-beta-的前提)、[`test_spec_M7.md` §4.2](../test_spec/test_spec_M7.md#42-修正版-verify--pass) |
 
 ## Boundary
 
-Display POC partial return 已於 `978d268fe0f068b4fcb674ded1776d5d305f881b` 提交；M7 內容來源為 `4353fbc` 與 `744a4ad`。它提供九類場景草稿、主題 review 工具及首輪 Pi／OLED 播放紀錄；M7D1 未完成，M7D2–M7D6 未執行。Core 的採用與排除判定見 [`status/design.md`](design.md)。實體面板可讀性、閃爍、效能與 lifecycle 的必要檢查在 M7 的 Test Spec／Developer／Verify 階段完成，不等待原 POC 完整包。
-
-M7 仍按 `Design → Test Spec → Developer → Verify` 執行。Designer 已固定 `display_spec.md` §7 的正式版面、圖示、動畫、打字機效果與 OLED 保護；Tester 現在接續 Test Spec。Developer 整合後必須在 Pi 對待提交的相同 bytes 完成適用驗證，才能準備 commit。
+BETA 的 Entry 與驗收依 [`BETA.md` §3](../milestones/BETA.md#3-entry--exit-gate) 判定。M7 Design 的採用與排除判定見 [`status/design.md`](design.md)。
