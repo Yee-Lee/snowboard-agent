@@ -1,8 +1,14 @@
 # Current design status
 
-- Updated: 2026-11-28
+- Updated: 2026-11-30
 - Owner: Designer
-- Scope: M7 Display UX 完整化
+- Scope: BETA Developer 工作包準備
+- State: BETA Test Spec 已完成六個設計情境。MQTT 指令的預設 port 已統一，啟動量測已要求在共同時間軸上核對暖機完成、Vision READY 與 App 開放按鈕輸入。Developer 接手估點與工作包準備。[BETA Test Spec](../test_spec/test_spec_BETA.md#2-pi-驗收) · [現行交接](current.md)
+- MQTT: 使用 Pi 本機 broker 與專案測試 peer，驗證一次派發、離線對話及重連後通知。[MQTT 驗收邊界](../milestones/BETA.md#41-mqtt-本機驗收邊界)
+- Startup readiness: 延用準備期間的 YOLO 暖機，先量測再依整體等待決定是否調整。[BETA 啟動量測](../milestones/BETA.md#12-固定化要求)
+
+## M7 Display UX 驗收與設計判定
+
 - State: **M7 Accepted**。Designer 已接收修正版驗收結果，涵蓋過期回合中斷修正、Pi 5 同內容自動測試、SSD1351 整合及 USER 視覺判讀。USER 選定的 **WAKE Gondola `v2.0`（12 幀 / 996 ms）** 與 **12 px Regular / 16 px 行高 / 最多 6 行** 對話排版已在實機確認。[正式 Verify 結果](../test_spec/test_spec_M7.md#42-修正版-verify--pass)
 
 ## 已有輸入

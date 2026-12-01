@@ -25,6 +25,7 @@ from sbd.core.logger import (
     render_public_fatal,
 )
 from sbd.core.resource_manager import ResourceManager
+from sbd.core.startup_timing import process_start_monotonic_ns
 from sbd.core.state_manager import StateManager
 from sbd.core.state_manager.convergence import (
     CancelTimeoutPolicy,
@@ -59,6 +60,7 @@ async def run_app(
         return EXIT_CONFIG_ERROR
 
     logging_runtime = configure_logging(config.log)
+    logger.info("APP_PROCESS_STARTED", extra={"process_started_ns": process_start_monotonic_ns()})
     if composition is None:
         from sbd.core.m3_composition import M3Composition
 

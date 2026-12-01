@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from time import monotonic_ns
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, cast
 
@@ -316,6 +317,8 @@ class ResourceManager:
         arm = getattr(instance, "arm", None)
         if callable(arm):
             await asyncio.wait_for(arm(), self._startup_timeout(spec.key))
+            if spec.key == "input.button":
+                logger.info("BUTTON_INPUT_ARMED", extra={"armed_ns": monotonic_ns()})
 
     def capability_of(self, kind: str) -> bool:
         if self._capability_map is None:

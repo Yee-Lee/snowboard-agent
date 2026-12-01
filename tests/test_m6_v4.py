@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from pathlib import Path
 import sys
+from time import monotonic_ns
 from types import SimpleNamespace
 
 import pytest
@@ -134,8 +136,39 @@ async def test_m6_v4_cancelled_startup_reaps_child_instead_of_leaking_it():
     assert process.returncode == 0
 
 
+@pytest.mark.asyncio
+async def test_beta_t003_vision_ready_records_child_warmup_on_parent_clock(caplog):
+    process = Process("unused")
+    await process.lines.get()
+    process_started_ns = monotonic_ns()
+    warmup_started_ns = monotonic_ns()
+    warmup_completed_ns = monotonic_ns()
+    process.lines.put_nowait(json.dumps({"event": "READY", "startup_timing": {
+        "process_started_ns": process_started_ns,
+        "warmup_started_ns": warmup_started_ns,
+        "warmup_completed_ns": warmup_completed_ns,
+        "private_text": "worker data must stay private",
+    }}).encode() + b"\n")
+
+    async def factory(*args, **kwargs):
+        return process
+
+    adapter = Yolo26VisionAdapter(runtime_python=Path("/runtime/python"),
+        model_path=Path("/model"), process_factory=factory)
+    with caplog.at_level(logging.INFO):
+        await adapter.start()
+    [ready] = [record for record in caplog.records if record.msg == "VISION_READY"]
+    assert ready.process_started_ns == process_started_ns
+    assert ready.warmup_started_ns == warmup_started_ns
+    assert ready.warmup_completed_ns == warmup_completed_ns
+    assert warmup_completed_ns <= ready.received_ns <= monotonic_ns()
+    assert not hasattr(ready, "startup_timing") and not hasattr(ready, "private_text")
+    await adapter.stop()
+
+
 def test_m6_v4_runtime_warms_once_before_first_describe(monkeypatch, tmp_path):
     calls = []
+    predictions_ns = []
 
     class Values:
         def __init__(self, value):
@@ -148,6 +181,7 @@ def test_m6_v4_runtime_warms_once_before_first_describe(monkeypatch, tmp_path):
         names = {index: name for index, (name, _translation) in enumerate(COCO_CLASSES)}
 
         def predict(self, **kwargs):
+            predictions_ns.append(monotonic_ns())
             calls.append(kwargs)
             boxes = SimpleNamespace(cls=Values([]), conf=Values([]), xyxy=Values([]))
             return [SimpleNamespace(boxes=boxes)]
@@ -163,6 +197,8 @@ def test_m6_v4_runtime_warms_once_before_first_describe(monkeypatch, tmp_path):
     assert calls[1]["source"][0] == (640, 640, 3)
     assert runtime.describe(_jpeg()) == '{"observations":[],"note":"本次沒有辨識到支援的物件"}'
     assert len(calls) == 3
+    warmup_ns, describe_ns = predictions_ns
+    assert runtime.warmup_started_ns <= warmup_ns <= runtime.warmup_completed_ns <= describe_ns
 
 
 def _jpeg():
@@ -176,14 +212,19 @@ def _jpeg():
 def test_m6_v4_child_stdout_contains_protocol_only(monkeypatch, capsys, tmp_path):
     class NoisyRuntime:
         def __init__(self, model):
+            self.warmup_started_ns = 40
+            self.warmup_completed_ns = 50
             print("third-party startup noise")
 
     monkeypatch.setattr(vision_worker, "Runtime", NoisyRuntime)
+    monkeypatch.setattr(vision_worker, "process_start_monotonic_ns", lambda: 30)
     monkeypatch.setattr(sys, "argv", ["worker", "--model", str(tmp_path / "model")])
     monkeypatch.setattr(sys, "stdin", [])
     assert vision_worker.main() == 0
     captured = capsys.readouterr()
-    assert captured.out == '{"event":"READY"}\n'
+    assert json.loads(captured.out) == {"event": "READY", "startup_timing": {
+        "process_started_ns": 30, "warmup_started_ns": 40, "warmup_completed_ns": 50,
+    }}
     assert "third-party startup noise" in captured.err
 
 

@@ -1,5 +1,92 @@
 # Current development status
 
+## BETA — 工作站開發完成，待 Pi Verify，2026-12-01
+
+- **狀態**：完成安裝操作說明、啟動量測與直接回歸，待 Raspberry Pi 5 可連線後進入 Verify。Pi 上建立隔離安裝後，需在同一份待提交內容上完成適用回歸及六個 BETA Test ID，再核對 inventory 的實際組件。啟動流程的後續調整取決於 Pi 量測。 [BETA §3](../milestones/BETA.md#3-entry--exit-gate)
+- **沿用基線**：M7 Display UX Accepted（Pi run `m7-tester-fix1-20261128-5bawv2`）提供 StatusBar、Main、Fullscreen、動畫、對話中斷與 OLED 保護。原 ALPHA Accepted 提供實體按鈕、原聲語音與離線對話基線。沿用已納入的 M5 tool／MQTT、M6 Camera／YOLO26s、現有 `run.sh` 與循序啟動。 [M7 Verify](../test_spec/test_spec_M7.md#42-修正版-verify--pass) · [ALPHA 基線選定](../milestones/M5.md#22-entry) · [現有安裝入口](#fixed-installed-operation--current-entry)
+
+### 工作包與估點
+
+| 工作包 | 估點 | 價值、具體失敗風險與預計影響路徑 | Test ID |
+| :--- | :---: | :--- | :--- |
+| 安裝入口與操作說明 | 2 | 沿用安裝器產生的 `run.sh`。補齊現有操作說明與 launcher help 所需資訊，讓操作員從任意目錄啟停、找得到 stderr 與安裝內 `logs/application.log`。檢視 `scripts/install_app.py`、`scripts/run-app.sh`、`tests/test_app_install.py`、`tests/test_app_launcher.py` 與本文件的現有入口章節。安裝或 launcher 行為有實際缺口時才改對應路徑。 | `BETA-T-001`、`BETA-T-005` |
+| Startup readiness 量測 | 3 | 在正式入口、Resource Manager 按鈕 `arm()` 完成點、Vision adapter 與 child 黑圖 `predict()` 邊界，加上同一 `CLOCK_MONOTONIC` 時間軸的安全診斷。記 App／Vision 程序起點、predict 前後、父程序收到該次 `READY`、按鈕可接受輸入，據此算三段秒數。影響 `scripts/run-app.sh`、`src/sbd/main.py`、`src/sbd/core/resource_manager/manager.py`、`src/sbd/perception/look/yolo26/{adapter,worker}.py`，及對應的 launcher、Resource Manager 與 `tests/test_m6_v4.py` 回歸。重點是量測事件確實反映成功就緒，避免量測影響 warm-up、child 清理或 optional Vision 降級。啟動優化另依 Pi 結果決定。 | `BETA-T-003`、`BETA-T-006` |
+| Beta inventory | 2 | 在本文件的 BETA 區段整理 Core、控制端與原生 runtime、ASR／VAD／Gemma／原聲 TTS、MQTT、Camera／Vision、Display／字型與視覺資產的版本、來源、授權和已知限制。引用既有模型與授權紀錄、lock 和資產清單，Verify 依實際安裝核對。避免把測試 broker／peer 算成產品組件，或漏記原聲與外部音訊資產。 | `BETA-T-001`、`BETA-T-003` 的安裝關聯及 [BETA §5.2](../milestones/BETA.md#52-交付檢查) |
+| 整合驗收準備與直接回歸 | 2 | 核對現有 `scripts/m5mqtt_peer.py`、`src/sbd/input_events/mqtt/local_peer.py` 與 Test Spec 的 loopback 命令、三輪操作及私有日誌檢查流程。MQTT 派發／離線／重連、OLED 與舊音訊中斷在共用 Pi 操作中覆蓋。針對實作影響或驗收發現補直接回歸。新增診斷只輸出穩定事件碼與數字時間。 | `BETA-T-002`、`BETA-T-004`、`BETA-T-005`、`BETA-T-006` |
+
+**合計 9 點**，涵蓋上述實作、資料整理與工作站回歸準備。Pi 實測、人工判讀與由結果觸發的修正另依實際結果處理。
+
+- **實作結果**：安裝完成訊息和 `run.sh --help` 提供實際安裝入口、OLED 待機、按鈕啟停、stderr 與產品日誌位置。App 與 Vision 從 Linux `/proc` 取得程序建立時間並轉換為 `CLOCK_MONOTONIC`，起點精度為一個 kernel clock tick。Vision 子程序在成功暖機的 READY 回報兩個時間點，由父程序記下接收時間。Resource Manager 完成按鈕 arm 後記下就緒時間。診斷只記固定事件與整數時間，保留循序啟動、單次暖機與 optional 降級。 [Linux process stat](https://github.com/torvalds/linux/blob/v6.12/fs/proc/array.c) · [Linux 時鐘](https://docs.kernel.org/core-api/timekeeping.html)
+
+### 驗證命令與執行點
+
+工作站以 Python 3.12.3（`BETA_TEST_PYTHON=.venv/bin/python`）執行下列直接回歸。頭兩組共 **56 Pass**，啟動監督、Look 與隱私補驗 **56 Pass**。另以替代模型啟動實際 Vision 子程序，確認其 READY 經父程序寫入 JSON 日誌後四個時間點順序正確。Shell 語法、`compileall` 與 `git diff --check` 均通過。Pi Verify 在待驗 checkout 根目錄重跑直接回歸，`BETA_TEST_PYTHON` 指向裝有對應專案測試依賴的 Python。
+
+```bash
+git diff --check
+sh -n scripts/run-app.sh
+"$BETA_TEST_PYTHON" -m compileall -q src scripts tests
+PYTHONPATH=src timeout --kill-after=15s 10m "$BETA_TEST_PYTHON" -m pytest \
+  tests/test_app_launcher.py tests/test_app_install.py
+PYTHONPATH=src timeout --kill-after=15s 10m "$BETA_TEST_PYTHON" -m pytest \
+  tests/test_bootstrap.py tests/test_resource_manager.py tests/test_m6_v4.py
+PYTHONPATH=src timeout --kill-after=10s 3m "$BETA_TEST_PYTHON" -m pytest -m 'not rpi' \
+  tests/test_m4_err_supervision.py tests/test_m6_v1.py tests/test_m6_v2.py tests/test_m4b_priv_001.py
+```
+
+工作站也用以下命令檢查既有 MQTT fixture 與 loopback 路徑，**2 Pass**。受限沙箱最初無法建立 socket，結果來自允許工作站 loopback 的重跑。Pi 依 `BETA-T-002` 驗同一 App 的完整實機流程。
+
+```bash
+PYTHONPATH=src timeout --kill-after=10s 2m "$BETA_TEST_PYTHON" -m pytest \
+  tests/test_m5m_integration.py::test_m5m_peer_001_broker_notification_reaches_idle_read_and_speak \
+  tests/test_m5m_integration.py::test_m5m_net_001_disconnect_no_queue_and_reconnect
+```
+
+Pi Verify 的安裝與操作命令依 Test Spec。移轉時帶入目前工作樹的 BETA 變更，包含新檔 `src/sbd/core/startup_timing.py` 與 `docs/test_spec/test_spec_BETA.md`。在 checkout 根目錄將 `BETA_CONFIG` 設為含正式硬體、原聲與 loopback MQTT 的設定檔，`BETA_CONTROLLER_PYTHON` 設為現有產品 controller venv 的 Python，`BETA_ROOT` 設為尚未存在的隔離安裝絕對路徑。產品設定的日誌層級採預設 `INFO`，以記錄 `BETA-T-003` 三個事件。 [BETA Test Spec §1–3](../test_spec/test_spec_BETA.md)
+
+```bash
+timeout --kill-after=15s 10m "$BETA_TEST_PYTHON" scripts/install_app.py \
+  --prefix "$BETA_ROOT" --python "$BETA_CONTROLLER_PYTHON" --config "$BETA_CONFIG"
+cd /tmp
+test -x "$BETA_ROOT/run.sh"
+"$BETA_ROOT/run.sh"
+```
+
+- `BETA-T-001`／`003`：首次正常啟動共用一個 App process，照 §2 取得三段啟動時間並完成一般原聲對話與同 Session 的真實 Look。App 正常停止後另跑 `timeout 10s "$BETA_ROOT/run.sh" --config "$BETA_CASE/missing.yaml"`，其中 `BETA_CASE=$(mktemp -d)`，保留 stderr 及退出碼。
+- `BETA-T-002`／`004`／`005`：照 §2 的 broker、`empty` peer 與 `--notify` 命令操作同一個 loopback broker。用三個 Session 合併驗證派發、出聲中斷、60 秒待機黑屏、broker 離線對話、重連通知、停止全黑與重啟對話。前後取樣使用 `awk '/^MemAvailable:/ {print}' /proc/meminfo` 及 `cat /sys/class/thermal/thermal_zone0/temp`，實體音訊與 OLED 依 Test Spec 現場判讀。
+- `BETA-T-006`：節錄同輪產品、輪替與終端日誌，私下執行 `rg -F -f "$BETA_PATTERNS" "$BETA_LOG"` 並判讀敏感欄位。公開結果記涵蓋範圍、違規數與穩定事件碼，原始日誌留在 Pi。Verify 同時核對安裝入口、操作說明及 inventory，記錄是否維持啟動流程。
+
+#### BETA-T-003 啟動量測
+
+首次正常啟動後，從這次 App 啟動的私有日誌擷取事件。重啟或 Vision 重建的 `VISION_READY` 可能出現在同一檔案，採用首次 `APP_PROCESS_STARTED` 與 `BUTTON_INPUT_ARMED` 之間收到的那一筆。
+
+```bash
+rg 'APP_PROCESS_STARTED|VISION_READY|BUTTON_INPUT_ARMED' "$BETA_ROOT/logs/application.log"
+```
+
+| 量測區間 | 從 ns 換算秒數 |
+| :--- | :--- |
+| App 程序至按鈕就緒 | (`BUTTON_INPUT_ARMED.armed_ns` − `APP_PROCESS_STARTED.process_started_ns`) / 1,000,000,000 |
+| Vision 程序至 App 接到 READY | (`VISION_READY.received_ns` − `VISION_READY.process_started_ns`) / 1,000,000,000 |
+| 黑圖暖機 | (`VISION_READY.warmup_completed_ns` − `VISION_READY.warmup_started_ns`) / 1,000,000,000 |
+
+檢查黑圖暖機完成、App 接到 Vision READY、按鈕 arm 的時間順序，依 Test Spec 用 Session 1 的實際短按確認可用。Pi 量測及判讀待執行。 [BETA-T-003](../test_spec/test_spec_BETA.md#beta-t-003-啟動量測與首次-look)
+
+### Beta inventory
+
+下表記錄工作站可定位的產品基線。Verify 在安裝後補記實際 OS 套件版本與所用 fixture，並核對缺少持有人授權資料的條目。`amqtt` 與 loopback peer 是驗收工具。
+
+| 已納入組件 | 版本、來源與授權 | 已知限制 |
+| :--- | :--- | :--- |
+| Snowboard Core、`run.sh` 與 M7 視覺素材 | `sbd` 0.1.0，M7 基線加上本輪 BETA 工作樹。圖示和動畫由 Core `assets/` 提供，WAKE Gondola v2.0。Core 與自有圖像的授權聲明待專案持有人確認。 | 安裝後以前景啟停，具體硬體、模型與裝置設定由安裝者提供。 |
+| Pi OS、controller 與原生硬體依賴 | Pi 5 aarch64 / Debian 13 / CPython 3.13.5 為目標基線。Python 依 PSF 授權，PyYAML 與 Pillow 依 wheel 授權（工作站 metadata 為 MIT、MIT-CMU）。PiCamera2、libcamera、gpiod、ALSA 依目標 Debian 套件的版本、copyright 與授權檔。`pyalsaaudio` 0.11.0、`samplerate` 0.2.4 依既有音訊 lock 與各套件 notice。 | 以實際 controller venv 與 Pi OS 套件補版本和授權；需本機 CSI、GPIO、SPI、ALSA。 [Pi runtime](../runbooks/m3_rpi_validation.md#3-軟體環境建置與依賴安裝) · [音訊 lock](../../requirements/rpi-audio-option-a.txt) |
+| ASR 與 VAD | whisper.cpp 1.9.2／`ggml-base-q8_0.bin` 與 Silero VAD 6.2.1，均 MIT。ONNX Runtime 1.29.0 及 runtime 依 M4a notice。 | 中文 ASR、16 kHz 輸入、固定 VAD endpoint，均本機 CPU。 [音訊 notice](../../requirements/m4a/THIRD_PARTY_NOTICES.md) |
+| Gemma 與 LiteRT-LM | Gemma 4 E2B mobile、LiteRT-LM API 0.16.0，來源及 Apache-2.0 依 M4b notices。產品使用 `core-m5-tool-001` 動作設定。 | 本機 CPU、固定可使用能力，生成語意與耗時仍由實機判讀。 [LLM notices](../../requirements/m4b/THIRD_PARTY_NOTICES.md) · [M5 tool profile](../../requirements/m5tool/product-profile.json) |
+| 原聲 TTS | `matcha-zh-en-default-sid-0`，sherpa-onnx／core 1.13.5，Matcha acoustic model 與 Vocos 使用交付中列明的來源、Apache-2.0 與嵌入素材 notices。 | 沿用 SID 0，既有訓練資料與聲線來源限制見 M4a notices。 [TTS 選型](../model_spec.md#23-tts) · [音訊 notice](../../requirements/m4a/THIRD_PARTY_NOTICES.md) |
+| MQTT | Eclipse Paho MQTT 2.1.0，wheel metadata 為 EPL-2.0 OR BSD-3-Clause。命令與通知走既有 Wire v1，BETA 使用 Pi loopback broker。 | 本輪涵蓋派發、斷線語音與重連通知，實際遠端執行另行驗證。 [MQTT 依賴](../../pyproject.toml) · [BETA 邊界](../milestones/BETA.md#41-mqtt-本機驗收邊界) |
+| Camera 與 Vision | Raspberry Pi CSI 相機、YOLO26s `v8.4.0` 權重、Ultralytics 8.4.192、Torch 2.15.0+cpu。版本及影像依賴見 lock，Ultralytics AGPL-3.0 依 M6 個人研究選型，其餘套件依各 wheel notices。 | COCO 80 類、固定門檻 0.5、最多三個框，CPU 推論。 [M6 選型](../model_spec.md#7-m6-look--yolo26s-design-selection-2026-10-31) · [Vision lock](../../requirements/m6/vision-runtime.txt) |
+| OLED native 與字型 | SSD1351 128×128、`libdisplay.so` ABI v1，來自 Display POC M3 v0.3 的固定來源。其 `poc_display/NOTICE.md` 記載 Waveshare V2.0（2020-08-17）的 MIT-style notice。Noto Sans TC Regular／Medium 2.004 採 SIL OFL 1.1。 | SPI0.0 4 MHz、同一輪對話顯示、60 秒待機保護。 [Native 來源](../../src/sbd/core/display/ssd1351/README.md#target-pi-procedure) · [字型與資產](../display_spec.md#23-asset-inventory) |
+
 ## M7 Display UX — M7-T02 stale-turn INTERRUPT fix & Pi SSD1351 re-converged, 2026-11-28
 
 - Fix scope (M7 Verify FAIL `M7-T02`): tightened freshness checks in `src/sbd/core/display/session.py` (`SessionDisplay.on_projection`) so same-session stale-turn `interrupt` (`proj.turn_id != self._active_turn_id` or already interrupted), stale-session/stale-turn `error` (`proj.session_id != self._active_session_id` or `proj.turn_id < self._active_turn_id`), and mismatched-session `idle` projections are completely discarded without altering the active Normal model or canceling the active turn's typewriter reveal. Added direct `M7-T02` regression `test_m7_t02_stale_turn_interrupt_discarded_while_current_turn_continues` in `tests/milestones/test_m7_display_ux.py`.

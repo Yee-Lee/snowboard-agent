@@ -88,7 +88,7 @@ USER 已確認本順序，先前 M6pre／M6E 拆分不再使用。詳細決策�
 - M6：`perception.look(camera + YOLO + 結果整理／prompt) → LLM`；Look 那輪只看、不等 listen。
 - VLM 獨立 POC：先描述影像，再交原對話 LLM 回答；研究現有 Gemma／runtime、模型共用、
   描述品質與 Pi 成本，不阻擋 YOLO 主線。具體研究範圍見 M6 §3。
-- Wake 移出目前工作；BETA 前重新評估是否加入，不預設必做。不要求 wake IPC／模型選型。
+- Voice Wake 延後為選用功能，導入時另開階段規劃。見 [BETA 排除項目](milestones/BETA.md#2-排除項目)。
 - 本輪不納 read／Look 交錯；跨 Conversation 是明確 error path，不開另一套記憶研究。
 
 M5.tool 的 architecture delta 已落入 `arch.md`；處置見
@@ -138,7 +138,7 @@ M5.tool 的 architecture delta 已落入 `arch.md`；處置見
 | **M5** | M5.tool 後的 MQTT 發送、外部 response／主動通知與 read | Raspberry Pi 5 | `milestones/M5.md` §3、`Ch 2b / 7 / 9 / 10 / 11` |
 | **M6** | Camera／YOLO／結果整理與 Look 接續；VLM 描述另列非阻擋 POC | Raspberry Pi 5 | `milestones/M6.md`；YOLO 選型於 M6 entry 固定 |
 | **M7** | 正式 Display 版面、資產、動畫與視覺 UX 完整化 | Raspberry Pi 5 | `Ch 8`、M7 開發前核准的 `display_spec.md` revision |
-| **BETA** | 以原聲完成已納入能力的產品收斂；依當時具體風險固定必要整合、穩定性與診斷，Wake 是否加入先行決策 | Raspberry Pi 5 | `docs/milestones/BETA.md`；M7 Accepted exact SHA |
+| **BETA** | 以原聲完成已納入能力的產品收斂；依當時具體風險固定必要整合、穩定性與診斷 | Raspberry Pi 5 | `docs/milestones/BETA.md`；M7 Accepted exact SHA |
 | **Beta-ext** | 第一個工作包導入可選 Voice R1 音色，預設使用原聲 | Raspberry Pi 5 | [BETA §6.1](milestones/BETA.md#61-beta-ext-voice-r1)；BETA Accepted |
 
 ---
@@ -160,6 +160,6 @@ M5.tool 的 architecture delta 已落入 `arch.md`；處置見
 * **M5.tool** : LLM 有限能力 semantic terminal 與新 profile；見 `protocol.md` §7。
 * **M5** : 公開 MQTT topic / payload schema，先固定實際 domain。
 * **M6** : YOLO 路徑依實際 adapter 隔離方式定義必要 wire；不預設 wake IPC。
-* **Wake（延後）** : BETA 前決定加入後，才在實作前定 wake daemon IPC。
+* **Voice Wake（選用）** : 開立導入階段後，於實作前定義 wake daemon IPC。
 
 每個 wire schema 必須先於其 producer / consumer code，並明列版本與 breaking-change 政策；內部 Event dataclass 不因此增加 version 欄位。

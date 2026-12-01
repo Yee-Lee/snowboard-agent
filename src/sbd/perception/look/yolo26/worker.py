@@ -9,8 +9,11 @@ from io import BytesIO
 import json
 from pathlib import Path
 import sys
+from time import monotonic_ns
 
 from PIL import Image, UnidentifiedImageError
+
+from sbd.core.startup_timing import process_start_monotonic_ns
 
 from .facts import COCO_CLASSES, Detection, format_detections
 
@@ -55,7 +58,9 @@ class Runtime:
         if actual != expected:
             raise RuntimeError("CLASS_MAP_MISMATCH")
         black = numpy.zeros((640, 640, 3), dtype=numpy.uint8)
+        self.warmup_started_ns = monotonic_ns()
         self._predict(black)
+        self.warmup_completed_ns = monotonic_ns()
 
     def _predict(self, source):
         return self._model.predict(source=source, imgsz=640, rect=True, conf=0.5,
@@ -85,12 +90,17 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", type=Path, required=True)
     args = parser.parse_args()
+    process_started_ns = process_start_monotonic_ns()
     try:
         # Ultralytics may announce first-use settings or warnings on stdout.
         # Keep the child stdout reserved exclusively for the JSON-lines wire.
         with redirect_stdout(sys.stderr):
             runtime = Runtime(args.model)
-        _write({"event": "READY"})
+        _write({"event": "READY", "startup_timing": {
+            "process_started_ns": process_started_ns,
+            "warmup_started_ns": runtime.warmup_started_ns,
+            "warmup_completed_ns": runtime.warmup_completed_ns,
+        }})
     except Exception:
         _write({"event": "START_FAILED"})
         return 2

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from shlex import quote
 import shutil
 import subprocess
 import sys
@@ -141,7 +142,10 @@ def main() -> int:
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
         print("Installation failed; check inputs and any retained partial destination.", file=sys.stderr)
         return 2
-    print("Installation complete. Run the installation's run.sh; Ctrl+C stops App, not Pi.")
+    prefix = args.prefix.absolute()
+    print(f"Start from any directory with {quote(str(prefix / 'run.sh'))}")
+    print("Wait for OLED standby, then short-press to start. Long-press or Ctrl+C stops App.")
+    print(f"Check startup errors on stderr and product logs at {prefix / 'logs/application.log'}")
     return 0
 
 

@@ -54,6 +54,9 @@ def test_help_does_not_require_product_environment():
     result = invoke(LAUNCHER, "--help")
     assert result.returncode == 0
     assert "Ctrl+C" in result.stdout and "--config" in result.stdout
+    assert str(LAUNCHER.parents[1] / "run.sh") in result.stdout
+    assert str(LAUNCHER.parents[1] / "logs/application.log") in result.stdout
+    assert "stderr" in result.stdout and "OLED standby" in result.stdout
 
 
 def test_experiment_uses_packaged_instrumentation_through_formal_launcher(product, tmp_path):

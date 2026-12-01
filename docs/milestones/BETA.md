@@ -3,8 +3,7 @@
 ## 定位
 
 `BETA` 是 M7 Accepted 後的**已納入能力產品成熟度 Gate**，而非功能 milestone。
-它對當時產品實際納入的能力做必要整合、穩定性與診斷收斂；Wake 是否納入須在
-BETA 設計前決定，不因舊規劃文字自動成為必做功能。
+它對當時產品實際納入的能力做必要整合、穩定性與診斷收斂。
 
 > **BETA ≠ M7**：M7 Accepted 代表 Display UX 功能通過，BETA Accepted 代表已納入能力的產品化收斂通過。兩者分開記錄，M7 通過不推定 BETA 通過。
 >
@@ -22,24 +21,34 @@ BETA 覆蓋當時已納入的能力；測試依具體產品失敗風險選擇，
 | :--- | :--- |
 | M4 (= ALPHA 基礎) | Button、Listen / ASR、Reasoner / LLM、Speak / TTS、M4c Session Display、離線 session |
 | M5.tool + M5 | 真實模型能力選擇、固定派發回饋、MQTT 發送與外部訊息 read 流程 |
-| M6 | Camera / YOLO / 結果整理與 look 接續回答；若 BETA 前決定加入 Wake，才納入 wake daemon 與第三入口 |
+| M6 | Camera / YOLO / 結果整理與 Look 接續回答 |
 | M7 | 正式 Display UX、StatusBar、Main、Fullscreen、icons、動畫、OLED 保護 |
 
 BETA 使用既有原聲作為 TTS 驗收基線。Voice R1 排在 [BETA Accepted 後的 Beta-ext](#61-beta-ext-voice-r1)。
 
 ### 1.2 固定化要求
 
-* 穩定性：依實際失敗風險設定連續多 session 情境，記錄相關 resource / thermal / failure 統計。
+* 穩定性：依 §4 的三個連續 Session 驗證中斷後可繼續使用，並記錄記憶體、溫度與失敗。
 * 診斷：完整 log hygiene（不含 transcript / prompt / raw model output / credential / MQTT password / 完整 message / tool arguments）。
 * Beta inventory：記錄已納入組件的版本、來源、授權與已知限制。必要內容核對由 operator
   在明確移轉或問題診斷邊界獨立執行，不作為 startup 或每個測項的 checksum 斷言。
-* Startup readiness：M6 先保留 Resource Manager 循序啟動，YOLO26s 單次 warm-up 完成後才使
-  Vision READY；這會增加整體 App READY 等待，是已知待收斂議題。BETA 以正式 App 在 Pi 的
-  啟動時間線比較「維持循序」、「受控平行初始化」及「App READY 後背景完成 Vision READY」；
-  同時觀察 process start→IDLE、各 required resource READY、首個一般 turn、首個 Look、memory、
-  thermal 與 startup failure rollback。只在確實縮短使用者等待，且不把冷啟動偷移到第一個
-  Look、不暫時宣告不可用能力為可用、也不破壞 deterministic cleanup 時採用變更。需要修改
-  lifecycle 或 startup-static capability map 時，須先完成對應架構修訂；BETA 規劃本身不預選方案。
+* 啟動入口：BETA 提供安裝目錄內可直接執行的 `run.sh` 及啟停說明。沿用現有安裝器產生的
+  `run.sh`，例如 `~/snowboard-app/run.sh`，由它以安裝目錄內的 Python 和產品設定啟動正式 App。
+  正常使用只需在任意工作目錄執行該命令。OLED 顯示待機後可短按開始對話，長按或 `Ctrl+C`
+  停止 App。說明須列出實際安裝位置與啟動失敗時可查看的錯誤或日誌位置。
+  [既有啟動入口](../status/development.md#fixed-installed-operation--current-entry)
+* Startup readiness：保留 Resource Manager 循序啟動。YOLO26s 在 App 準備期間完成單次黑圖
+  暖機，成功後才發布 Vision READY；Vision 啟動失敗沿用既有 optional 降級行為。
+  BETA 在 Pi 上啟動新的正式 App process，分別記錄該 process 啟動至可接受按鈕輸入、Vision
+  子程序啟動至 READY，以及黑圖 `predict()` 呼叫前後的單調時鐘差。前兩段用來判斷對整體準備
+  時間的影響，第三段單獨量出暖機耗時。若 YOLO 啟動對整體等待影響有限，維持現行流程；
+  若實測顯示明顯增加使用者等待，再依耗時來源評估優化。若後續調整啟動流程，須確認首次 Look
+  的等待、能力可用性及失敗時的資源清理；涉及 lifecycle 或 startup-static capability map 時，
+  先完成對應架構修訂。
+
+  M6 的 Pi 隔離探針已量到黑圖暖機約 `1.84 s`（兩次），產品 adapter 探針則量到 Vision
+  啟動至 READY 為 `5.131 s`（含載入與暖機）。這兩個既有數字供 BETA 實機量測參考。
+  [M6 隔離探針結論](../model_spec.md#7-m6-look--yolo26s-design-selection-2026-10-31) · [M6 產品 adapter 紀錄](../status/development.md#m6-look-developer-pi-result--2026-11-03)
 
 ---
 
@@ -49,6 +58,7 @@ BETA 使用既有原聲作為 TTS 驗收基線。Voice R1 排在 [BETA Accepted 
 
 * 任何 GA / production release 等同語義；BETA 不是正式發行
 * systemd image 製作、OTA、release packaging（另案規劃）
+* Voice Wake（喚醒詞偵測、wake daemon 與語音喚醒入口）列為選用功能，未來可另開階段導入。
 * M4 ~ M7 範圍外的新功能或新能力
 * 任何需要修改 `arch.md` 但尚未完成 AR_impl 的架構變更
 
@@ -57,6 +67,8 @@ BETA 使用既有原聲作為 TTS 驗收基線。Voice R1 排在 [BETA Accepted 
 ## 3. Entry / Exit Gate
 
 ### 3.1 Entry（進入 BETA 的前提）
+
+本節是 BETA 開發工作的進入條件。Tester 依 §4 準備 Test Spec。
 
 | 條件 | 說明 |
 | :--- | :--- |
@@ -77,18 +89,40 @@ BETA 使用既有原聲作為 TTS 驗收基線。Voice R1 排在 [BETA Accepted 
 
 ---
 
-## 4. Requirement Mapping（M7 → BETA trace）
+## 4. BETA 驗收情境
 
-| BETA Requirement | 來源 / 依據 | Future Test ID |
+| 情境 | Pi 上要確認的結果 | Future Test ID |
 | :--- | :--- | :--- |
-| 已納入能力的必要整合與直接影響 regression | 各 milestone 驗收契約與實際變更風險 | `BETA-T-001` |
-| M5.tool / M5 能力、MQTT / read regression | M5 驗收契約、`arch.md` | `BETA-T-002` |
-| M6 Look / Vision regression與 startup readiness 比較；Wake 只在 BETA 前決定納入時涵蓋 | M6 驗收契約、YOLO warm-up 已知議題與 Wake 決策 | `BETA-T-003` |
-| M7 Display UX regression（human checklist 含 hardware） | M7 驗收契約、`display_spec.md` | `BETA-T-004` |
-| 依實際風險選定的連續 session 與資源釋放 | BETA 穩定性 | `BETA-T-005` |
-| log 不含任何敏感內容（全 M4 ~ M7 範圍） | Privacy 要求、`arch.md` | `BETA-T-006` |
+| 從安裝入口啟動並完成第一輪對話 | 一次正常啟動及一次缺少設定檔。正常時從安裝目錄以外直接執行 `run.sh`，以安裝內的預設環境與設定到達待機。短按後用麥克風發起一般對話並聽到原聲回答。以指向不存在的設定檔驗一次清楚錯誤及非零退出。 | `BETA-T-001` |
+| MQTT 派發及外部訊息 | 一次固定命令派發、一次 broker 下線期間的一般對話，以及重連後的一則待機通知。使用同一個 Pi loopback 測試 broker，配置及判定見 §4.1。 | `BETA-T-002` |
+| YOLO 啟動與 Look | 沿用 `BETA-T-001` 的正常啟動，記錄 §1.2 的三段耗時各一次。完成一般語音對話後，在該 Session 另發起一次 Look，以一個已知場景驗證真實相機、辨識及有據的語音回答。 | `BETA-T-003` |
+| OLED 顯示 | 沿用本輪操作，在 SSD1351 觀察開機到待機、一次可讀的對話畫面、中斷後舊畫面停止更新且未帶入下一個 Session、一次 60 秒待機黑屏後按鈕喚回，以及一次正常停止後全黑。 | `BETA-T-004` |
+| 多 Session、中斷及重新啟動 | 在同一 App process 做三個按鈕 Session。第一個完成一般對話，第二個在回答出聲時中斷，第三個再完成一般對話。確認中斷後舊輸出停止，在序列前後各記一次可用記憶體與溫度，並記錄觀察到的失敗。正常停止 App 一次並用同一 `run.sh` 重啟，按鈕與音訊須可再次完成一輪對話。 | `BETA-T-005` |
+| 日誌隱私 | 掃描同一輪正常產品日誌，涵蓋啟動、語音、MQTT 與 broker 下線。以該輪已使用的測試對話和通知文字核對，並檢查 §1.2 的敏感欄位。驗收結論只涵蓋本輪操作經過的路徑。 | `BETA-T-006` |
 
-> Test ID 為規劃佔位，Tester 建立 `test_spec_BETA.md` 時對應補全。
+表中情境與次數是 BETA 的必測範圍；同一次操作可覆蓋多個項目。Tester 在 `test_spec_BETA.md`
+指定操作、資料與判定方式。既有 M4–M7 驗收結果供基線參考；追加回歸只限 BETA 實際變更或修正
+直接影響、並有明確產品風險的行為。第一輪啟動量測是決策依據，資源取樣是穩定性觀察。完整
+M4–M7 矩陣、長時間壓測、重跑全部 OLED 視覺場景、跨硬體或模型組合均在本輪範圍外。
+
+### 4.1 MQTT 本機驗收邊界
+
+Pi 上以 `provider="local_test"` 連接同機 loopback 真實 MQTT broker，沿用 M5 的 `FX-M5M-BROKER`
+和 `FX-M5M-PEER`。在本機測試設定對齊 topic prefix 與 device ID，由 `run.sh` 啟動正式 App，使用
+正式 MQTT adapter 與 [Wire v1](../protocol.md#8-m5-mqtt-wire-v1)。對端由專案內測試 peer 提供，
+以 `empty` 接收命令，以 `--notify` 發送一則測試通知。
+[M5 fixtures](../test_spec/test_spec_M5_mqtt.md#3-fixture) · [Peer 腳本](../../scripts/m5mqtt_peer.py)
+
+1. 在 broker 與 peer 就緒後，按鈕開啟 Session，說一次「啟用遠端連線」。沿用 M5 訂閱端的
+   `LocalTestPeer.received_commands` 驗證收到一則合法 `enable_remote_connection` 命令。
+   `empty` 不回送應用結果，裝置只播一次固定派發回饋「已送出。」。
+2. 保持 App 運行，停止測試 broker 一次，完成一輪按鈕啟動的一般語音對話並聽到回答。
+3. 重啟同一 broker。待 App 重連並回到 IDLE，由 peer 發送一則正常測試通知，例如「本地測試通知。」。
+   確認 App 讀取該通知並播報一次，帶有既有「外部通知：」來源標示。
+
+通過範圍是 Core 的 MQTT 派發、離線對話與重連後讀取。實際遠端裝置、命令執行結果、外部 broker
+與服務整合留待有真實目標時另行驗證。TLS／認證、應用結果、多種異常 payload、重送、佇列與
+活躍 Session 中的訊息競態沿用 M5 既有驗收。若 BETA 變更直接影響相應路徑，僅補對應產品風險的回歸。
 
 ---
 
@@ -96,18 +130,14 @@ BETA 使用既有原聲作為 TTS 驗收基線。Voice R1 排在 [BETA Accepted 
 
 ### 5.1 自動化
 
-Tester 依當時新增整合與直接影響風險指定命令及人工情境；在 Raspberry Pi 5 對
-相同待提交內容完成適用自動、整合、硬體及人工驗證。
+Tester 依 §4 指定測試命令、人工操作及通過條件。在 Raspberry Pi 5 對相同待提交內容完成
+適用的自動、整合、硬體及人工驗證。發現需要改變 §4 範圍的產品問題時，交由 Designer 判定。
 
-### 5.2 人工 Checklist（於相同待提交內容執行）
+### 5.2 交付檢查
 
-* [ ] 執行當時 Test Spec 選定的已納入能力整合與直接影響回歸，無 skip / xfail 掩蓋
-* [ ] 執行選定的連續 session 情境，記錄相關 thermal / memory / resource
-* [ ] 針對新增整合中實際可能發生的 failure 驗證 recovery；Wake 僅在已決定納入時檢查
-* [ ] 正常關機 / 異常關機，確認無 orphan child / daemon、無殘留 fullscreen owner
-* [ ] 記錄正式 App startup 與首個一般 turn／Look 時間線；依 §1.2 比較適用 readiness 方案並保留現行循序基準
-* [ ] 審核全 log：確認不含任何敏感內容
-* [ ] Beta inventory 記錄已納入組件的版本、來源、授權與已知限制
+* [ ] 確認安裝內容含已在 Pi 驗證的 `run.sh` 與對應的啟停說明。
+* [ ] 依 App 啟動量測結果記錄是否維持現行啟動流程。
+* [ ] Beta inventory 記錄已納入組件的版本、來源、授權與已知限制。
 
 ### 5.3 Evidence Index（BETA Accepted 時填入）
 
@@ -116,7 +146,7 @@ Tester 依當時新增整合與直接影響風險指定命令及人工情境；�
 | Beta 已驗證內容定位 | *(待填)* |
 | 適用自動與整合驗證 | *(待填)* |
 | 適用硬體與人工判讀 | *(待填)* |
-| 連續 session 記錄（若選用） | *(待填)* |
+| 三個連續 Session 的結果 | *(待填)* |
 | Beta inventory 路徑 | *(待填)* |
 | known limits | *(待填)* |
 

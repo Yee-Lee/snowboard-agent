@@ -5,6 +5,7 @@ import asyncio
 import os
 from pathlib import Path
 from queue import Empty, Queue
+import re
 import signal
 import subprocess
 import sys
@@ -145,10 +146,18 @@ def test_m1_boot_001_malformed_default_config_subprocess_exits_2(
 
 
 def test_m1_boot_001_startup_and_rollback_failure_subprocess_exits_3() -> None:
+    before_launch_ns = time.monotonic_ns()
     result = run_scenario("startup")
+    after_exit_ns = time.monotonic_ns()
     assert result.returncode == EXIT_STARTUP_ERROR
     assert "injected startup root" in result.stderr
     assert "injected rollback failure" in result.stderr
+    if sys.platform == "linux" and Path("/proc/self/stat").is_file():
+        # BETA-T-003 measures from kernel process creation, within tick precision.
+        record = re.search(r"APP_PROCESS_STARTED process_started_ns=(\d+)", result.stderr)
+        assert record is not None
+        tick_ns = 1_000_000_000 // os.sysconf("SC_CLK_TCK")
+        assert before_launch_ns - tick_ns <= int(record[1]) <= after_exit_ns
 
 
 def test_m1_boot_001_runtime_bus_fatal_subprocess_exits_4() -> None:

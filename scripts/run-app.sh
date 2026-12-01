@@ -12,8 +12,11 @@ usage() {
     printf '%s\n' \
         'Usage: run-app.sh [--debug] [--config FILE] [--python EXECUTABLE]' \
         'Defaults: repository config.local.yaml and .venv/bin/python.' \
-        'Runs the real App in the foreground with microphone and hardware input.' \
+        "Installed entry: $REPO_ROOT/run.sh (from any working directory)." \
+        'Wait for OLED standby before using the conversation button.' \
         'Short press: start/end a conversation. Long press or Ctrl+C: stop App.' \
+        'Startup errors may appear on stderr in this terminal.' \
+        "Fresh install log: $REPO_ROOT/logs/application.log (or log.file in your configuration)." \
         '--debug records private human-input diagnostics and attempts post-error screen clearing.' \
         'Stopping App does not power off the Pi. Closing the terminal may stop App.'
 }

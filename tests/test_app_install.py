@@ -1,5 +1,6 @@
 """Offline install deployment paths and safety; real runtime proof is on Pi."""
 from pathlib import Path
+import shutil
 import subprocess
 
 import pytest
@@ -14,7 +15,8 @@ def inputs(tmp_path, monkeypatch):
     for name in ("src", "requirements", "scripts"):
         (source / name).mkdir(parents=True)
     (source / "src/example.py").write_text("value = 1")
-    (source / "scripts/run-app.sh").write_text("#!/bin/sh\nexit 0\n")
+    shutil.copy2(Path(__file__).resolve().parents[1] / "scripts/run-app.sh",
+                 source / "scripts/run-app.sh")
     for name in ("alpha_product.py", "alpha_oracle.py", "acoustic_supervisor.py",
                  "m5tool_manual.py", "m5mqtt_peer.py", "m5mqtt_read_probe.py",
                  "m6_manual.py",
@@ -65,6 +67,10 @@ def test_install_copies_runtime_assets_and_removes_development_references(inputs
         assert (prefix / "scripts" / name).read_bytes() == (source / "scripts" / name).read_bytes()
     assert (prefix / "run.sh").stat().st_mode & 0o111
     assert (prefix / "config.local.yaml").stat().st_mode & 0o777 == 0o600
+    help_result = subprocess.run([str(prefix / "run.sh"), "--help"], cwd=config.parent,
+                                 check=True, capture_output=True, text=True, timeout=5)
+    assert str(prefix / "run.sh") in help_result.stdout
+    assert raw["log"]["file"] in help_result.stdout
 
 
 def test_existing_install_is_not_overwritten(inputs):

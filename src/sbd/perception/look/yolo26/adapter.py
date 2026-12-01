@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 from pathlib import Path
+from time import monotonic_ns
 from typing import Awaitable, Callable
 
 from sbd.adaptor.errors import AdapterError, AdapterUnavailable
@@ -14,6 +16,7 @@ from sbd.perception.look.vision import VisionResult
 
 
 ProcessFactory = Callable[..., Awaitable[asyncio.subprocess.Process]]
+logger = logging.getLogger(__name__)
 
 
 class Yolo26VisionAdapter:
@@ -54,11 +57,13 @@ class Yolo26VisionAdapter:
             if process.stdout is None:
                 raise RuntimeError("Vision child has no stdout")
             line = await process.stdout.readline()
+            received_ns = monotonic_ns()
             try:
                 frame = json.loads(line)
             except (ValueError, UnicodeError):
                 frame = None
-            if frame != {"event": "READY"}:
+            if (not isinstance(frame, dict) or frame.get("event") != "READY"
+                    or frame.keys() - {"event", "startup_timing"}):
                 raise RuntimeError("Vision child failed startup")
         except BaseException as error:
             self._process = None
@@ -70,6 +75,14 @@ class Yolo26VisionAdapter:
             raise error
         self._rebuild_error = None
         self._ready.set()
+        timing = frame.get("startup_timing")
+        extra = {"received_ns": received_ns}
+        if isinstance(timing, dict):
+            for key in ("process_started_ns", "warmup_started_ns", "warmup_completed_ns"):
+                value = timing.get(key)
+                if type(value) is int:
+                    extra[key] = value
+        logger.info("VISION_READY", extra=extra)
 
     async def describe(self, image: bytes) -> VisionResult:
         await self._ready.wait()
