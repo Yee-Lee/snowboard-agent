@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import errno
+import logging
 import struct
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +21,7 @@ NATIVE_PERIODS = 4
 STREAM_SAMPLES = 320
 STREAM_BYTES = 640
 _NATIVE_FRAME_BYTES = NATIVE_CHANNELS * 4
+logger = logging.getLogger(__name__)
 
 
 class _AlsaFrameStream(AsyncIterator[bytes]):
@@ -165,12 +168,22 @@ class AlsaAudioInput:
             "alsa.capture.read", self.backend_identity()
         ):
             raise OSError("M4_ERR_INJECTED_ALSA_CAPTURE")
+        recovered_overrun = False
         while len(self._samples) < STREAM_SAMPLES:
             assert self._source is not None
             try:
-                payload = self._read_payload(self._source.read())
+                result = self._source.read()
             except StopIteration:
-                payload = b""
+                result = b""
+            if not recovered_overrun and isinstance(result, tuple) and result[0] == -errno.EPIPE:
+                # pyalsaaudio prepares the capture handle before returning EPIPE.
+                # Drop pre-overrun state before reading the new contiguous samples.
+                self._raw.clear()
+                self._samples.clear()
+                self._resampler = self._resampler_factory()
+                recovered_overrun = True
+                continue
+            payload = self._read_payload(result)
             if not payload:
                 raise EOFError("ALSA capture returned no frames")
             self._raw.extend(payload)
@@ -185,6 +198,8 @@ class AlsaAudioInput:
             self._samples.extend(self._to_s16(sample) for sample in converted)
         frame = self._samples[:STREAM_SAMPLES]
         del self._samples[:STREAM_SAMPLES]
+        if recovered_overrun:
+            logger.info("ALSA_CAPTURE_OVERRUN_RECOVERED")
         return struct.pack("<320h", *frame)
 
     def _close_worker(self) -> None:

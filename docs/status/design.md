@@ -1,9 +1,23 @@
 # Current design status
 
-- Updated: 2026-11-30
+- Updated: 2026-12-06
 - Owner: Designer
-- Scope: BETA Developer 工作包準備
-- State: BETA Test Spec 已完成六個設計情境。MQTT 指令的預設 port 已統一，啟動量測已要求在共同時間軸上核對暖機完成、Vision READY 與 App 開放按鈕輸入。Developer 接手估點與工作包準備。[BETA Test Spec](../test_spec/test_spec_BETA.md#2-pi-驗收) · [現行交接](current.md)
+- Scope: **BETA Accepted**（含 Boot v2.0 78 幀 + Shutdown v2.0 28 幀）
+- State: **BETA Accepted**（獨立於既有 M7 Accepted）。Designer 已接收 Tester 正式 BETA Verify PASS（`BETA-T-001`–`BETA-T-006`、Pi 5 相同內容 182 passed 及實機人工判讀）並填入 [BETA §5.3 Evidence Index](../milestones/BETA.md#53-evidence-indexbeta-accepted--2026-12-06)，待 USER 核准本次完成提交並指示下一階段（例如 [Beta-ext Voice R1](../milestones/BETA.md#61-beta-ext-voice-r1) 或 Deploy 外部服務規劃）。[BETA Verify 結果](../test_spec/test_spec_BETA.md#41-beta-verify--pass2026-12-06) · [現行交接](current.md)
+
+## Boot v2.0 與 Shutdown v2.0 交付定位（給 Tester 與 Developer）
+
+| 動畫 | 正式離線素材路徑（已寫入 repo） | 幀數／區段與時間 | 關鍵規格與接線重點 |
+| :--- | :--- | :--- | :--- |
+| **Boot v2.0**（`v2b_slim`） | `src/sbd/core/display/assets/animations/m7/boot/frame_00.png`..`frame_77.png` 與 [motion.txt](../../src/sbd/core/display/assets/animations/m7/boot/motion.txt) | **78 幀**：Intro `0..29`（30×95 ms = `2850 ms`）＋無縫 Loop `30..77`（48×110 ms = `5280 ms`／輪；首輪 `8130 ms`） | `CORE` display ready 後以 `app.lifecycle.boot` 非阻塞啟動（`hold_until_ready=True`）；`frame_00..17` 3D 流星穿越 → `frame_18..29` Snowboard 3D 飛出收平落地 → `frame_30..77` 水平滑行／Tail Manual／360° Kickflip／煞車噴雪無縫循環（`frame_77 → frame_30`）；單調時鐘選幀略過過期幀；Observer 建妥待命 Normal model 後 `stop_boot()` 立即收斂並單次 atomic flush 切待命（絕不延後 App ready／按鈕 `arm()`）；失敗／取消必在 `finally` 釋放 owner；任一待播幀缺件切 `fullscreen.blank`（`hold_until_ready=True` 下維持 Blank 至就緒或取消）；`NullDisplay`／降級不忙等。 |
+| **Shutdown v2.0** | `src/sbd/core/display/assets/animations/m7/shutdown/frame_00.png`..`frame_27.png` 與 [motion.txt](../../src/sbd/core/display/assets/animations/m7/shutdown/motion.txt) | **28 幀**：`0..24` 各 95 ms、`25..26` 各 110 ms、`27` 205 ms 純黑 `#000000`（總長 `2800 ms`，仍在 3.0 s 上限內） | `app.lifecycle.shutdown` bounded best effort：`frame_00..05` 纖薄 3D 雪板左側滑入 → `frame_06..12` Ollie 落入板袋 → `frame_13..17` 闔袋拉鍊閃光與拉繩繃直 → `frame_18..24` 向左拖離 → `frame_25..27` 淡出至純黑；不為播完延後 reverse-stop，任何取消／缺件／結束回 `fullscreen.blank`。 |
+
+- **Developer 實作與測試對齊點**（不新增 template、不改 Arbiter API、不引入跨 owner preemption）：
+  1. `src/sbd/core/display/renderer.py`：更新 `M7_FULLSCREEN_ANIMATION_COUNTS` 為 `{"boot": 78, "shutdown": 28}`（與資產實際幀數一致）。
+  2. `src/sbd/core/display/lifecycle.py`：依兩份 `motion.txt` 更新 `BOOT_FRAME_DURATIONS_MS`（78 幀）、`BOOT_LOOP_START_INDEX = 30` 與 `SHUTDOWN_FRAME_DURATIONS_MS`（28 幀）；取代原第 12／13 幀 title 閃動，改為 Intro（`0..29`）後進入單調時鐘無縫 Loop（`30..77`，取模選幀略過過期幀），並補齊缺件維持 Blank（`hold_until_ready=True`）與 `NullDisplay`／降級不忙等行為。
+  3. `tests/milestones/test_m7_display_ux.py`：對齊資產幀數（78／28）、`fullscreen.animation` 合法／越界索引、Boot Intro→Loop 接縫、提早／延後就緒即時切待命、失敗／取消／缺件 Blank 與 Shutdown 28 幀收尾回歸。
+- **保留範圍**：既有 BETA 打字機修訂、ALSA 溢位修正、啟動量測與其他已完成 BETA 結果維持不變；纜車偶發卡幀暫忽略；Deploy 留待 BETA 後另議；GIF 預覽僅置於 `~/utm/{boot_v2_preview,shutdown_v2_preview}/`，不進 Git 或 runtime 素材。[Developer feedback](development.md#給-designer-的-feedback開頭動畫修訂)
+- **交 Tester 更新邊界**：只針對 `test_spec_BETA.md` 中直接受影響的 `BETA-T-003`（不延後就緒時間／三事件順序不變）與 `BETA-T-004`（OLED 開機 3D 流星→Snowboard 飛出→無縫水平雪山循環→自然切入待命、關機左側滑入 Ollie 收袋拖走至全黑，及失敗／取消／缺件邊界回歸）補齊判定條件；不重開已 Accepted M7 證據，也不擴張無關矩陣。
 - MQTT: 使用 Pi 本機 broker 與專案測試 peer，驗證一次派發、離線對話及重連後通知。[MQTT 驗收邊界](../milestones/BETA.md#41-mqtt-本機驗收邊界)
 - Startup readiness: 延用準備期間的 YOLO 暖機，先量測再依整體等待決定是否調整。[BETA 啟動量測](../milestones/BETA.md#12-固定化要求)
 

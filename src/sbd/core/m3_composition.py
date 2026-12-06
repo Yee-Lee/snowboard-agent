@@ -30,11 +30,11 @@ class _DisplayOwners:
             self._status.set_capabilities(snapshot)
 
     async def start(self) -> None:
-        self._lifecycle.start_boot_animation()
         try:
             await self._status.start()
             if self._session is not None:
                 await self._session.start()
+            await self._lifecycle.stop_boot()
         except BaseException:
             await self._lifecycle.stop_boot()
             raise
@@ -65,11 +65,18 @@ class M3Composition(M2Composition):
             ),
         ))
         rm.register(ResourceSpec(
+            key="core.display.lifecycle",
+            phase=StartPhase.CORE,
+            dependencies=("core.display.arbiter",),
+            factory=lambda resolver: DisplayLifecycle(resolver.require("core.display.arbiter")),
+        ))
+        rm.register(ResourceSpec(
             key="observer.status_bar",
             phase=StartPhase.OBSERVER,
-            dependencies=("core.display.arbiter", "core.audio.output"),
+            dependencies=("core.display.arbiter", "core.display.lifecycle", "core.audio.output"),
             factory=lambda resolver: self._build_display_owners(
                 arbiter=resolver.require("core.display.arbiter"),
+                lifecycle=resolver.require("core.display.lifecycle"),
                 audio_output=resolver.require("core.audio.output"),
                 bus=bus,
                 state_manager=rm._state_manager,
@@ -82,12 +89,12 @@ class M3Composition(M2Composition):
         self,
         *,
         arbiter: DisplayArbiter,
+        lifecycle: DisplayLifecycle,
         audio_output,
         bus,
         state_manager,
         config,
     ) -> _DisplayOwners:
-        lifecycle = DisplayLifecycle(arbiter)
         status = StatusBar(arbiter, bus, coordinated=True)
         session = (
             None

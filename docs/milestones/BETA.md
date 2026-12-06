@@ -135,20 +135,20 @@ Tester 依 §4 指定測試命令、人工操作及通過條件。在 Raspberry 
 
 ### 5.2 交付檢查
 
-* [ ] 確認安裝內容含已在 Pi 驗證的 `run.sh` 與對應的啟停說明。
-* [ ] 依 App 啟動量測結果記錄是否維持現行啟動流程。
-* [ ] Beta inventory 記錄已納入組件的版本、來源、授權與已知限制。
+* [x] 確認安裝內容含已在 Pi 驗證的 `run.sh` 與對應的啟停說明。
+* [x] 依 App 啟動量測結果記錄是否維持現行啟動流程（Vision 佔約 8%，維持循序啟動與單次黑圖暖機）。
+* [x] Beta inventory 記錄已納入組件的版本、來源、授權與已知限制。
 
-### 5.3 Evidence Index（BETA Accepted 時填入）
+### 5.3 Evidence Index（BETA Accepted — 2026-12-06）
 
 | 項目 | 結果 / 版本 / 路徑 |
 | :--- | :--- |
-| Beta 已驗證內容定位 | *(待填)* |
-| 適用自動與整合驗證 | *(待填)* |
-| 適用硬體與人工判讀 | *(待填)* |
-| 三個連續 Session 的結果 | *(待填)* |
-| Beta inventory 路徑 | *(待填)* |
-| known limits | *(待填)* |
+| Beta 已驗證內容定位 | Base `c9288703df2f6a48a227df10998924d39a8d0492` 上之 BETA 收斂交付（含 ALSA 溢位復原、輸入打字靠右、CORE Boot ownership、Boot v2.0 78 幀、Shutdown v2.0 28 幀）；與 Pi 5 `~/beta-display-align.jaJDGOvy`（基礎模組連結至 `~/beta-dev-c928870-fix1.eAxRpyyW/repo`）比對 0 bytes 差異 |
+| 適用自動與整合驗證 | 工作站（CPython 3.12.3）與 Pi 5（CPython 3.13.5）受影響 BETA 16 模組套件各 **182 passed、1 deselected、0 failed**（`compileall` 與 `sh -n scripts/run-app.sh` 通過），Pi 日誌 `~/beta-display-align.jaJDGOvy/tester-verify-20261206.log`；原生 ALSA 溢位實測通過（`native-capture-overrun.log`） |
+| 適用硬體與人工判讀 | **`BETA-T-001`–`BETA-T-006` 全數 PASS**，正式紀錄見 [test_spec_BETA.md §4.1](../test_spec/test_spec_BETA.md#41-beta-verify--pass2026-12-06)（獨立於 M7 Accepted）；App 啟動 `51.133 s`、Vision `4.164 s`、黑圖暖機 `2.239 s`（`ordered=True`）；USER 實機確認 Boot／Shutdown v2.0 與打字動效無問題，Look 場景差異經 USER 指示免重測；日誌隱私違規數 `0` |
+| 三個連續 Session 的結果 | 同 App 完成三輪（含播音中斷無遲到播音）與正常停止／同入口重啟問答（`normal_exit_count=2`、`capture_overruns_recovered=3`、`capture_fatal_count=0`）；`MemAvailable` `2,542,800 → 1,934,656 kB`、CPU 溫度 `49.6 → 54.0 °C`（`~/beta-dev-c928870-fix1.eAxRpyyW/resources-{before,after}.log`） |
+| Beta inventory 路徑 | [status/development.md#beta-inventory](../status/development.md#beta-inventory)（另包含本輪交付的 Boot v2.0 78 幀與 Shutdown v2.0 28 幀離線素材） |
+| known limits | 既有「準備中」纜車偶發卡幀保留為觀察（USER 指示暫忽略）；51.133 s 啟動耗時中 Vision 以外等待尚未細分；Core／自有視覺素材持有人授權聲明待確認；Deploy 外部服務管理與 Beta-ext Voice R1 排於 BETA 後另行處理 |
 
 ---
 

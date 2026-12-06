@@ -512,8 +512,8 @@ class SessionDisplay:
         self._interrupted = True
         self._cancel_typewriter()
         self._cancel_wake_animation()
-        # Freeze current entries to the currently revealed visible prefix (no further advance).
-        if self._entries:
+        # Freeze a partial input at its typing position; completed entries use normal alignment.
+        if self._entries and self._entries[-1][0] != "input":
             revealed_last = "".join(self._last_clusters[: self._shown_count])
             if revealed_last:
                 self._entries[-1] = (self._entries[-1][0], revealed_last)
@@ -583,10 +583,10 @@ class SessionDisplay:
         entries = self._visible_entries_tuple()
         if not entries:
             return None
-        return DisplayHint(
-            "main.transcript",
-            {"entries": [{"role": role, "text": text} for role, text in entries]},
-        )
+        payload = [{"role": role, "text": text} for role, text in entries]
+        if self._entries[-1][0] == "input" and 0 < self._shown_count < len(self._last_clusters):
+            payload[-1]["revealing"] = True
+        return DisplayHint("main.transcript", {"entries": payload})
 
     def _complete_reveal_in_memory(self) -> None:
         if self._entries:

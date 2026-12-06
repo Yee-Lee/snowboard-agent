@@ -204,9 +204,9 @@ def test_m7_t01_hint_schema_validation_rejects_invalid_inputs() -> None:
     renderer.validate(DisplayHint("main.transcript", {"entries": [{"role": "reply", "text": "你好"}]}))
     for idx in range(12):
         renderer.validate(DisplayHint("main.wake", {"frame_index": idx}))
-    for idx in range(14):
+    for idx in range(78):
         renderer.validate(DisplayHint("fullscreen.animation", {"kind": "boot", "frame_index": idx}))
-    for idx in range(21):
+    for idx in range(28):
         renderer.validate(DisplayHint("fullscreen.animation", {"kind": "shutdown", "frame_index": idx}))
     for cat in ("audio", "asr", "llm", "tts", "input", "internal"):
         renderer.validate(DisplayHint("main.error", {"category": cat, "summary": "操作未完成"}))
@@ -248,8 +248,8 @@ def test_m7_t01_hint_schema_validation_rejects_invalid_inputs() -> None:
         DisplayHint("main.wake", {"path": "/tmp/evil.png"}),
         # fullscreen.animation
         DisplayHint("fullscreen.animation", {"kind": "boot", "frame_index": True}),
-        DisplayHint("fullscreen.animation", {"kind": "boot", "frame_index": 14}),
-        DisplayHint("fullscreen.animation", {"kind": "shutdown", "frame_index": 21}),
+        DisplayHint("fullscreen.animation", {"kind": "boot", "frame_index": 78}),
+        DisplayHint("fullscreen.animation", {"kind": "shutdown", "frame_index": 28}),
         DisplayHint("fullscreen.animation", {"kind": "wake", "frame_index": 0}),
         DisplayHint("fullscreen.animation", {"kind": "boot", "frame_index": 0, "path": "/tmp/x.png"}),
         # main.error
@@ -320,7 +320,7 @@ def test_m7_t01_palette_layout_and_wake_crop() -> None:
     # WAKE frame crop: source PNG has legacy pixels in y=0..20, but rendered StatusBar
     # and divider (y=0..20) must be identical to the clean WAKE StatusBar without Main.
     wake_src = Image.open(ASSETS_ROOT / "animations/m7/wake/frame_00.png").convert("RGB")
-    assert any(wake_src.getpixel((x, y)) != (0, 0, 0) for y in range(21) for x in range(128))
+    assert any(wake_src.getpixel((x, y)) != (0, 0, 0) for y in range(28) for x in range(128))
     wake_hint = _activity_hint("WAKE", tool=True, voice=True, vision=False)
     wake_no_main = render_frame(wake_hint, None)
     wake_with_main = render_frame(wake_hint, DisplayHint("main.wake", {"frame_index": 0}))
@@ -338,8 +338,8 @@ def test_m7_t01_offline_package_data_and_assets_present() -> None:
     # All required Core offline assets exist locally
     assert (ASSETS_ROOT / "fonts/NotoSansTC-Regular.otf").is_file()
     assert (ASSETS_ROOT / "fonts/NotoSansTC-Medium.otf").is_file()
-    assert len(list((ASSETS_ROOT / "animations/m7/boot").glob("frame_*.png"))) == 14
-    assert len(list((ASSETS_ROOT / "animations/m7/shutdown").glob("frame_*.png"))) == 21
+    assert len(list((ASSETS_ROOT / "animations/m7/boot").glob("frame_*.png"))) == 78
+    assert len(list((ASSETS_ROOT / "animations/m7/shutdown").glob("frame_*.png"))) == 28
     assert len(list((ASSETS_ROOT / "animations/m7/wake").glob("frame_*.png"))) == 12
     assert len(list((ASSETS_ROOT / "animations/m7/status_icons/si_03_listen").glob("frame_*.png"))) == 5
     assert len(list((ASSETS_ROOT / "animations/m7/status_icons/si_05_look").glob("frame_*.png"))) == 5
@@ -605,7 +605,7 @@ def test_m7_t02_stale_turn_interrupt_discarded_while_current_turn_continues() ->
         )
         assert dict(arbiter.snapshot().status_slots)["state"].data["activity"] == "LISTEN"
         assert arbiter.snapshot().main == DisplayHint(
-            "main.transcript", {"entries": [{"role": "input", "text": "第"}]}
+            "main.transcript", {"entries": [{"role": "input", "text": "第", "revealing": True}]}
         )
         assert session._typewriter_task is not None and not session._typewriter_task.done()
 
@@ -629,7 +629,7 @@ def test_m7_t02_stale_turn_interrupt_discarded_while_current_turn_continues() ->
         await clock.advance(0.12)
         assert dict(arbiter.snapshot().status_slots)["state"].data["activity"] == "LISTEN"
         assert arbiter.snapshot().main == DisplayHint(
-            "main.transcript", {"entries": [{"role": "input", "text": "第二"}]}
+            "main.transcript", {"entries": [{"role": "input", "text": "第二", "revealing": True}]}
         )
 
         # Control: valid current-turn (turn 2) INTERRUPT switches to INTERRUPT, cancels typewriter,
@@ -637,12 +637,12 @@ def test_m7_t02_stale_turn_interrupt_discarded_while_current_turn_continues() ->
         session.on_projection(DisplayProjection("interrupt", "PERCEPTION", "INTERRUPT", "s1", 2))
         assert dict(arbiter.snapshot().status_slots)["state"].data["activity"] == "INTERRUPT"
         assert arbiter.snapshot().main == DisplayHint(
-            "main.transcript", {"entries": [{"role": "input", "text": "第二"}]}
+            "main.transcript", {"entries": [{"role": "input", "text": "第二", "revealing": True}]}
         )
         assert session._typewriter_task is None
         await clock.advance(2.0)
         assert arbiter.snapshot().main == DisplayHint(
-            "main.transcript", {"entries": [{"role": "input", "text": "第二"}]}
+            "main.transcript", {"entries": [{"role": "input", "text": "第二", "revealing": True}]}
         )
 
         await session.stop()
@@ -783,6 +783,35 @@ def test_m7_t02_wrapping_kinsoku_512_cap_5_lines_missing_glyph_and_privacy() -> 
 # ==============================================================================
 # M7-T03: Cancelable Typewriter Reveal, Step Coalescing & Non-Blocking
 # ==============================================================================
+
+
+def test_beta_input_reveal_starts_left_then_right_aligns_when_complete() -> None:
+    renderer = Oled128Renderer()
+    first_line = "第一行"
+    full_text = first_line + "\n第二行文字"
+
+    def render(text: str, *, revealing: bool = True) -> bytes:
+        entry = {"role": "input", "text": text}
+        if revealing:
+            entry["revealing"] = True
+        hint = DisplayHint("main.transcript", {"entries": [entry]})
+        renderer.validate(hint)
+        return renderer.render(size=(128, 128), model=RenderModel((), hint, None))
+
+    def ink(frame: bytes, row: int) -> set[int]:
+        return {x for x in range(4, 124) if any(_pixel565(frame, x, y) for y in range(row, row + 16))}
+
+    first_character = render("第")
+    next_character = render("第一")
+    second_line = render(first_line + "\n第")
+    completed = render(full_text, revealing=False)
+    assert ink(first_character, 24) < ink(next_character, 24)
+    assert min(ink(first_character, 24)) == min(ink(next_character, 24))
+    assert max(ink(next_character, 24)) < min(ink(completed, 24))
+    assert not ink(next_character, 40)
+    assert min(ink(second_line, 24)) == min(ink(first_character, 24))
+    assert max(ink(second_line, 24)) < min(ink(completed, 24))
+    assert max(ink(second_line, 40)) < min(ink(completed, 40))
 
 
 def test_m7_t03_typewriter_graphemes_steps_streaming_correction_and_coalescing() -> None:
@@ -1001,6 +1030,16 @@ def test_m7_t04_boot_shutdown_competition_and_missing_fallbacks(tmp_path: Path) 
         arbiter = DisplayArbiter(device, renderer)
         await arbiter.start()
 
+        held = DisplayLifecycle(arbiter, clock=clock, sleep=clock.sleep)
+        await held.start()
+        assert arbiter.fullscreen_owner == BOOT_OWNER
+        await clock.advance(2.1)
+        assert arbiter.fullscreen_owner == BOOT_OWNER
+        assert arbiter.snapshot().fullscreen.data["frame_index"] == 22
+        await held.stop_boot()
+        assert arbiter.fullscreen_owner is None
+        assert held.active_tasks() == ()
+
         lifecycle = DisplayLifecycle(arbiter, clock=clock, sleep=clock.sleep)
 
         # Boot starts non-blocking, owns BOOT_OWNER, rejects competing owners, skips overdue frames, releases in finally
@@ -1012,8 +1051,8 @@ def test_m7_t04_boot_shutdown_competition_and_missing_fallbacks(tmp_path: Path) 
         await clock.jump(1.0)
         assert arbiter.snapshot().fullscreen is not None
         assert arbiter.snapshot().fullscreen.template == "fullscreen.animation"
-        assert arbiter.snapshot().fullscreen.data["frame_index"] >= 9
-        await clock.advance(2.0)
+        assert arbiter.snapshot().fullscreen.data["frame_index"] >= 10
+        await clock.advance(8.0)
         assert arbiter.fullscreen_owner is None
         assert lifecycle.active_tasks() == ()
 
@@ -1251,7 +1290,7 @@ def test_m7_t02_real_m3_composition_and_state_manager_integration() -> None:
     from sbd.core.config.defaults import DEFAULT_CONFIG
     from sbd.core.events import ShutdownRequested, StateChanged
     from sbd.core.m3_composition import M3Composition
-    from sbd.core.resource_manager import ResourceManager
+    from sbd.core.resource_manager import ResourceManager, ResourceSpec, StartPhase
 
     async def scenario() -> None:
         bus = EventBus()
@@ -1260,6 +1299,28 @@ def test_m7_t02_real_m3_composition_and_state_manager_integration() -> None:
         sm = StateManager(DEFAULT_CONFIG, bus, rm.catalog, recovery=rm, action_validator=comp.action_validator)
         rm.set_state_manager(sm)
         comp(rm, bus, DEFAULT_CONFIG)
+
+        class _BackendWarmupProbe:
+            def __init__(self, lifecycle: DisplayLifecycle) -> None:
+                self._lifecycle = lifecycle
+                self.started_with_boot_visible = False
+
+            async def start(self) -> None:
+                self.started_with_boot_visible = (
+                    self._lifecycle._arbiter.fullscreen_owner == BOOT_OWNER
+                )
+
+            async def stop(self) -> None:
+                pass
+
+        rm.register(ResourceSpec(
+            key="test.boot_backend_overlap",
+            phase=StartPhase.BACKEND,
+            dependencies=("core.display.lifecycle",),
+            factory=lambda resolver: _BackendWarmupProbe(
+                resolver.require("core.display.lifecycle")
+            ),
+        ))
 
         idle_after_session = asyncio.Event()
         seen_states: list[str] = []
@@ -1276,6 +1337,8 @@ def test_m7_t02_real_m3_composition_and_state_manager_integration() -> None:
         startup_elapsed = time.monotonic() - t0
         # Boot animation must NOT delay App ready (~1.87s animation runs in background)
         assert startup_elapsed < 1.0
+        probe = rm._records["test.boot_backend_overlap"].instance
+        assert probe.started_with_boot_visible is True
 
         arbiter: DisplayArbiter = rm._records["core.display.arbiter"].instance
         owners = rm._records["observer.status_bar"].instance
@@ -1403,7 +1466,7 @@ def test_m7_t05_rpi_ssd1351_full_ux_and_human_visual_checklist() -> None:
             session.set_capabilities({"tool": True, "listen": True, "speak": True, "look": True})
 
             # 1. Boot animation (~1.87s, non-blocking)
-            print("[M7-T05 HV-03] Boot animation (14 frames)", flush=True)
+            print("[M7-T05 HV-03] Boot animation (78 frames)", flush=True)
             assert lifecycle.start_boot_animation() is True
             while lifecycle.active_tasks() and arbiter.fullscreen_owner == BOOT_OWNER:
                 await asyncio.sleep(0.05)
@@ -1504,7 +1567,7 @@ def test_m7_t05_rpi_ssd1351_full_ux_and_human_visual_checklist() -> None:
             await asyncio.sleep(hold_s)
 
             # 12. Graceful shutdown animation -> fullscreen.blank -> Arbiter.stop() all black
-            print("[M7-T05 HV-03/04] Shutdown animation (21 frames) -> all-black OLED", flush=True)
+            print("[M7-T05 HV-03/04] Shutdown animation (28 frames) -> all-black OLED", flush=True)
             await session.stop()
             await status.stop()
             assert await lifecycle.run_shutdown() is True
@@ -1533,3 +1596,106 @@ def test_m7_t05_rpi_ssd1351_full_ux_and_human_visual_checklist() -> None:
         f"avg={metrics['avg_show_ms']:.2f}ms max={metrics['max_show_ms']:.2f}ms "
         f"typewriter_reveal={metrics['reveal_elapsed_s']:.2f}s"
     )
+
+
+def test_beta_boot_v2_loop_deadlines_and_ready_atomic_flush() -> None:
+    async def scenario() -> None:
+        clock = _VirtualClock()
+        device = _CountingDisplay()
+        arbiter = DisplayArbiter(device, Oled128Renderer())
+        await arbiter.start()
+        lifecycle = DisplayLifecycle(arbiter, clock=clock, sleep=clock.sleep)
+        await lifecycle.start()
+        await clock.advance(2.85)
+        assert arbiter.snapshot().fullscreen.data['frame_index'] == 30
+        await clock.advance(5.17)
+        assert arbiter.snapshot().fullscreen.data['frame_index'] == 77
+        await clock.advance(.110001)
+        assert arbiter.snapshot().fullscreen.data['frame_index'] == 30
+        before = len(device.frames)
+        await clock.jump(10.56 + .33)
+        assert arbiter.snapshot().fullscreen.data['frame_index'] == 33
+        assert len(device.frames) - before == 1  # No queued catch-up frames.
+        hint = DisplayHint('main.dashboard', {'volume_pct': 100, 'mqtt': 'disabled'})
+        arbiter.write_main(hint)
+        before = len(device.frames)
+        await lifecycle.stop_boot()
+        assert len(device.frames) - before == 1
+        assert arbiter.fullscreen_owner is None
+        assert arbiter.snapshot().main == hint
+        assert lifecycle.active_tasks() == ()
+        await arbiter.stop()
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('bad_index', [0, 2, 30, 31])
+@pytest.mark.parametrize('invalid_size', [False, True])
+def test_beta_boot_v2_unavailable_frame_holds_blank_until_ready(
+    tmp_path: Path, bad_index: int, invalid_size: bool,
+) -> None:
+    async def scenario() -> None:
+        clock = _VirtualClock()
+        root = tmp_path / 'assets'
+        target = root / 'animations/m7/boot'
+        target.mkdir(parents=True)
+        # Only this animation fixture is needed to exercise actual lifecycle fallback.
+        for index in range(78):
+            if index == bad_index and not invalid_size:
+                continue
+            size = (1, 1) if index == bad_index else (128, 128)
+            Image.new('RGB', size).save(target / f'frame_{index:02d}.png')
+        arbiter = DisplayArbiter(_CountingDisplay(), Oled128Renderer())
+        await arbiter.start()
+        lifecycle = DisplayLifecycle(arbiter, clock=clock, sleep=clock.sleep, assets_root=root)
+        await lifecycle.start()
+        await clock.advance(3.2)
+        assert arbiter.fullscreen_owner == BOOT_OWNER
+        assert arbiter.snapshot().fullscreen == BLANK
+        await clock.advance(20)
+        assert arbiter.snapshot().fullscreen == BLANK
+        await lifecycle.stop()
+        assert lifecycle.active_tasks() == ()
+        assert arbiter.fullscreen_owner is None
+        await arbiter.stop()
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('degraded', [False, True])
+def test_beta_boot_v2_null_or_degraded_has_no_frame_timer(degraded: bool) -> None:
+    async def scenario() -> None:
+        arbiter = DisplayArbiter(_CountingDisplay() if degraded else NullDisplay(), Oled128Renderer())
+        await arbiter.start()
+        if degraded:
+            arbiter._rendering_enabled = False
+        clock = _VirtualClock()
+        lifecycle = DisplayLifecycle(arbiter, clock=clock, sleep=clock.sleep)
+        await lifecycle.start()
+        await clock.advance(100)
+        assert arbiter.fullscreen_owner == BOOT_OWNER
+        assert clock._waiters == []
+        await lifecycle.stop()
+        assert lifecycle.active_tasks() == ()
+        assert arbiter.fullscreen_owner is None
+        await arbiter.stop()
+    asyncio.run(scenario())
+
+
+def test_beta_shutdown_v2_cancels_boot_and_is_bounded() -> None:
+    async def scenario() -> None:
+        clock = _VirtualClock()
+        arbiter = DisplayArbiter(_CountingDisplay(), Oled128Renderer())
+        await arbiter.start()
+        lifecycle = DisplayLifecycle(arbiter, clock=clock, sleep=clock.sleep)
+        await lifecycle.start()
+        await clock.advance(.2)
+        task = asyncio.create_task(lifecycle.run_shutdown())
+        for _ in range(8):
+            await asyncio.sleep(0)
+        await clock.advance(.2)
+        assert arbiter.fullscreen_owner == SHUTDOWN_OWNER
+        assert lifecycle.active_tasks() == ()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert arbiter.snapshot().fullscreen == BLANK
+        await arbiter.stop()
+    asyncio.run(scenario())

@@ -87,8 +87,8 @@ M7_CAPABILITY_ICONS: tuple[tuple[str, int, str, str], ...] = (
 
 M7_WAKE_FRAME_COUNT = 12
 M7_FULLSCREEN_ANIMATION_COUNTS: dict[str, int] = {
-    "boot": 14,
-    "shutdown": 21,
+    "boot": 78,
+    "shutdown": 28,
 }
 
 M7_MQTT_LABELS: dict[str, str] = {
@@ -223,12 +223,18 @@ class Oled128Renderer:
             if type(entries) is not tuple:
                 raise DisplayHintError("main.transcript.entries must be a sequence")
             for entry in entries:
-                if not isinstance(entry, Mapping) or set(entry) != {"role", "text"}:
+                if not isinstance(entry, Mapping) or set(entry) not in (
+                    {"role", "text"}, {"role", "text", "revealing"},
+                ):
                     raise DisplayHintError("main.transcript entry has invalid fields")
                 if type(entry["role"]) is not str or entry["role"] not in {"input", "reply"}:
                     raise DisplayHintError("main.transcript entry has invalid role")
                 if type(entry["text"]) is not str:
                     raise DisplayHintError("main.transcript entry text must be str")
+                if "revealing" in entry and (
+                    entry["role"] != "input" or type(entry["revealing"]) is not bool
+                ):
+                    raise DisplayHintError("main.transcript revealing must be an input boolean")
             return
 
         if template == "main.wake":
@@ -410,7 +416,7 @@ class Oled128Renderer:
             transcript_font = self._regular_12
             line_height = 16
             max_visible_lines = 6
-            all_lines: list[tuple[str, str]] = []
+            all_lines: list[tuple[str, str, bool]] = []
             for entry in hint.data["entries"]:
                 role = entry["role"]
                 raw_text = entry["text"]
@@ -423,16 +429,17 @@ class Oled128Renderer:
                     120,
                 )
                 for line in wrapped:
-                    all_lines.append((role, line))
+                    revealing = entry.get("revealing", False)
+                    all_lines.append((role, line, revealing))
             visible = all_lines[-max_visible_lines:]
-            for index, (role, line) in enumerate(visible):
+            for index, (role, line, revealing) in enumerate(visible):
                 y_pos = 24 + index * line_height
-                if role == "input":
+                x_pos = 4
+                if role == "input" and not revealing:
                     line_width = draw.textlength(line, font=transcript_font)
                     x_pos = max(4, int(round(4 + 120 - line_width)))
-                    draw.text((x_pos, y_pos), line, font=transcript_font, fill=COLOR_INPUT_BLUE)
-                else:
-                    draw.text((4, y_pos), line, font=transcript_font, fill=COLOR_FG_WHITE)
+                color = COLOR_INPUT_BLUE if role == "input" else COLOR_FG_WHITE
+                draw.text((x_pos, y_pos), line, font=transcript_font, fill=color)
             return
 
         if template == "main.error":

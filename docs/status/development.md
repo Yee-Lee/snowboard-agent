@@ -1,9 +1,41 @@
 # Current development status
 
-## BETA — 工作站開發完成，待 Pi Verify，2026-12-01
+## BETA — Pi 收音與 OLED 修正，2026-12-06
 
-- **狀態**：完成安裝操作說明、啟動量測與直接回歸，待 Raspberry Pi 5 可連線後進入 Verify。Pi 上建立隔離安裝後，需在同一份待提交內容上完成適用回歸及六個 BETA Test ID，再核對 inventory 的實際組件。啟動流程的後續調整取決於 Pi 量測。 [BETA §3](../milestones/BETA.md#3-entry--exit-gate)
+- **打字機動效修訂**：USER 指定輸入文字先由左向右逐字顯示，完成後整行靠右。估點 2，影響 `src/sbd/core/display/{session,renderer}.py` 與 `tests/milestones/test_m7_display_ux.py`，Test ID `BETA-T-004`。工作站與 Pi 均執行 `PYTHONPATH=src python -m pytest -m 'not rpi' tests/milestones/test_m7_display_ux.py tests/test_m5t_display.py`，各 15 Pass／1 deselected。USER 在 Pi 實際確認打字效果正常。
+- **啟動畫面時序修訂**：USER 指定 Boot 動畫涵蓋 Vision/Gemma 暖機；原動畫播完後循環閃動 title，直到 Observer 建好待命畫面，再切換至待命。估點 3，影響 `src/sbd/core/m3_composition.py`、`src/sbd/core/display/lifecycle.py` 與 M7 composition/lifecycle tests，Test IDs `BETA-T-003`／`004`。在 `CORE` display ready 時非阻塞啟動 Boot loop，Observer 建立待命畫面後停止；測試涵蓋 Backend startup 時仍持有 Boot，以及動畫停止後 owner/task 釋放。上述 Pi regression 通過。隔離 BETA App 在實機涵蓋暖機啟動，USER 確認 Boot title 循環、輸入打字效果正常，並長按正常結束 App。USER 觀察 title loop 持續約 5–10 秒，建議把啟動畫面動畫設計得更長以降低等待感；此問題已由下述 Boot v2.0 整合取代。
+- **Pi 首輪**：相同內容 `c928870` 的 114 項自動回歸通過。正式安裝首次啟動在 Gemma 退出 `3`，保留 `startup-failure-first.log`。同設定重啟到待命，App 至按鈕就緒 `8.791 s`、Vision 至 READY `3.463 s`、黑圖暖機 `2.009 s`，三個就緒事件順序正確。第一個回答播完後 `AUDIO_CAPTURE_FAILED`，退出 `4`。獨立 ALSA 三次播放／收音交接通過，完整 App 診斷捕捉到 capture `-EPIPE`。實機 run 定位 `beta-dev-c928870.rV6AlkbN`，Pi 私有日誌保留原始內容。
+- **修正範圍與風險**：BETA-T-001／003／005 在 ALSA 短暫收音溢位時整個 App 退出。估點 2。修改 `src/sbd/core/audio/alsa/input.py`，在 pyalsaaudio 已復原裝置時捨棄不連續的 samples／filter state 並限一次重讀。連續溢位與其他 read failure 走原有收斂。對應回歸 `tests/test_m3_aud_001_002_003_004.py`，涵蓋捨棄舊 samples 與重讀上限。工作站及 Pi 執行 `PYTHONPATH=src python -m pytest tests/test_m3_aud_001_002_003_004.py tests/test_m4_err_injection.py tests/test_m4_err_components.py`，再在 Pi 以修正後內容重跑正式 App 流程。 [ALSA PCM 狀態](https://alsa.alsa-project.org/alsa-doc/alsa-lib/pcm.html) · [pyalsaaudio 0.11.0 capture 實作](https://github.com/larsimmisch/pyalsaaudio/blob/0.11.0/alsaaudio.c#L1309-L1317)
+- **修正回歸**：工作站 41 Pass，Pi 155 Pass，實體 ALSA 停讀 0.55 秒誘發溢位後，證實同一 capture stream 可繼續讀取，關閉再開也成功。結果在 `beta-dev-c928870-fix1.eAxRpyyW` 的 `portable.log` 與 `native-capture-overrun.log`。
+- **Gemma 啟動設定**：沿用的 M6 本機 `resource.startup_timeout_seconds.by_kind` 表只有 Vision，落掉 Gemma 的產品預設覆寫，實際只給 `15 s`。兩次新安裝首次啟動均在該 backend 退出 `3`。在同一份已安裝程式與模型上，只將隔離 BETA 的 Gemma resource timeout 補為既有預設 `120 s`，保留原設定與失敗日誌。正式 `run.sh` 進入待命後，App 至按鈕就緒 `51.133 s`、Vision 至 READY `4.164 s`、黑圖暖機 `2.239 s`，順序符合規格。Vision 佔這次整體等待約 8%，維持循序啟動。首次取樣為 `2,542,800 kB`、`49.6 °C`。 [BETA-T-003](../test_spec/test_spec_BETA.md#beta-t-003-啟動量測與首次-look)
+- **狀態**：Boot／Shutdown v2.0 已整合，工作站與 Pi 受影響回歸各 26 Pass，USER 完成實機觀看與錄影並確認無問題，App 正常退出 0。估點 3；影響 `src/sbd/core/display/{renderer,lifecycle}.py`、既有動畫素材與 `tests/milestones/test_m7_display_ux.py`，Test IDs `BETA-T-003／004`。直接風險為循環跳接、就緒被動畫延遲、缺件露出未就緒 Normal、取消殘留 task 及停止不全黑。驗證命令為 `PYTHONPATH=src python -m pytest -m "not rpi" tests/milestones/test_m7_display_ux.py`，工作站及 Pi 執行，另以實體 OLED 觀察開關機。
+- **BETA 後續邊界**：較長的開機循環動畫已依 Designer 交付整合。Deploy 在 BETA 後另行討論，僅以外部服務處理開機自啟、非零退出重啟及正常退出後按鍵再啟動，沿用 `run.sh` 與 App 退出碼，不改 BETA 以前的 App 設計與實作。既有「準備中」纜車卡幀仍保留為觀察，未列為已修復。
 - **沿用基線**：M7 Display UX Accepted（Pi run `m7-tester-fix1-20261128-5bawv2`）提供 StatusBar、Main、Fullscreen、動畫、對話中斷與 OLED 保護。原 ALPHA Accepted 提供實體按鈕、原聲語音與離線對話基線。沿用已納入的 M5 tool／MQTT、M6 Camera／YOLO26s、現有 `run.sh` 與循序啟動。 [M7 Verify](../test_spec/test_spec_M7.md#42-修正版-verify--pass) · [ALPHA 基線選定](../milestones/M5.md#22-entry) · [現有安裝入口](#fixed-installed-operation--current-entry)
+
+### Developer → Tester：BETA Verify 交付
+
+- **交付狀態／下一位 owner**：2026-12-06，USER 指示交付 Tester。Developer 實作及適用 Pi 自動／人工測試已完成，請 Tester 依現行 `test_spec_BETA.md` §3 整理正式 Verify 與驗收結果；此處為 Developer 結果，不代寫 Tester Accepted。
+- **待驗內容**：目前工作站尚未提交的 BETA 工作樹，包括 ALSA 溢位復原、輸入文字先左向右揭露完成後靠右、CORE 階段 Boot ownership、Boot v2.0（78 幀）及 Shutdown v2.0（28 幀）與直接回歸。尚未 commit／push，沿用既有 WIP `c928870`。
+- **本輪驗證範圍**：依增量 Test Spec 聚焦 `BETA-T-003／004` 的動畫時序及清理，不重測無關 BETA 功能或重開 M7 Accepted。工作站及 Pi 各 26 Pass／1 deselected；被排除的 `rpi` 視覺測項由實際 App 開關機觀察及 USER 最終確認接續。USER 已觀看、要求重播錄影並回覆「ok 了我認為沒問題」。
+- **Pi 重現與證據**：Raspberry Pi 5（`aarch64`）。最新 display fixture `~/beta-display-align.jaJDGOvy`，`boot-v2-regression.log` 保存自動回歸，`boot-v2-recording-console.log` 保存錄影輪終端輸出，`boot-v2-recording.exit` 為 `0`。測試 Python 使用 `~/beta-dev-c928870-fix1.eAxRpyyW/app/.venv/bin/python`，回歸 `PYTHONPATH=src:~/m6-dev-20261101/test-deps`。實際 App 在既有隔離安裝目錄啟動，使用最新 fixture `src` 為 import path；舊安裝 `app/src` 本身未替換，重現新版時需沿用此 import path。
+- **沿用結果**：六個 BETA Test ID 的先前實機操作、ALSA 修正回歸及使用者判讀見下表與 `~/beta-dev-c928870-fix1.eAxRpyyW` 日誌。Look 場景差異已由 USER 確認並指示免重測。啟動 51.133 秒的其餘耗時未細分，不宣稱已定位或優化。
+- **保留邊界**：USER 指示纜車偶發卡幀先忽略；Deploy 在 BETA 後另議。inventory 中 Core／自有素材的持有人授權聲明仍依既有記錄待確認。App 已正常停止，Pi 主機未關機。Tester 完成正式 Verify 後再進入 Git 交付。
+
+### Boot／Shutdown v2.0 整合結果
+
+- Boot 已更新為 78 幀，依單調時鐘播放 Intro `0..29` 並循環 `30..77`，取代原 title 閃動；就緒時沿用 Observer `stop_boot()` 取消並單次呈現最新待命模型。Shutdown 更新為 28 幀／2800 ms，沿用 3.0 秒上限。
+- 已補齊缺件／錯誤尺寸維持 Blank 至就緒或取消，以及 NullDisplay／渲染降級持有 owner 時不忙等。工作站與 Pi 均執行 `PYTHONPATH=src python -m pytest -m 'not rpi' tests/milestones/test_m7_display_ux.py`，各 **26 Pass、1 deselected**（排除的實機測項由本輪真實 App 人工觀察接續）；`git diff --check` 通過。
+- Pi fixture：`~/beta-display-align.jaJDGOvy`，自動回歸原始輸出 `boot-v2-regression.log`。只同步受影響程式／測試與新動畫，其他素材及 runtime 沿用既有安裝。
+- 已以該 fixture 的程式及素材啟動真實 App，並依 USER 要求重啟觀看與錄影。USER 最終確認「ok 了我認為沒問題」，本輪動畫人工判讀通過。錄影輪終端日誌 `boot-v2-recording-console.log`，`boot-v2-recording.exit` 記錄退出碼 `0`；App 已停止，Pi 主機未關機。未 commit。
+
+### 給 Designer 的 feedback：開頭動畫修訂
+
+- **提出者／接手者**：Developer → Designer，2026-12-06，USER 要求。設計與 Test Spec 已交付並完成下述整合，本段保留原需求來源。
+- **問題與價值**：現有 Boot 主動畫約 1.87 秒，之後以第 12／13 幀每 0.5 秒切換閃動 title。USER 在 Pi 看到尾段循環約 5–10 秒，等待感明顯。請設計較長、有連續動作且適合重複觀看的開頭動畫／等待循環。
+- **量測背景**：兩次 App 至按鈕就緒分別為 8.791／51.133 秒；同次 Vision 啟動為 3.463／4.164 秒，其中黑圖暖機為 2.009／2.239 秒。以上是包含關係，不相加。51.133 秒是程序啟動耗時，不含模型安裝複製；其餘等待尚未細分定位，不能視為固定等待秒數或全部歸因 Gemma。
+- **預期行為**：OLED ready 後就顯示啟動內容，涵蓋後續模型載入／暖機。正常等待持續有動態；暖機提早或延後完成均能自然銜接待命，動畫不得為了播完而延後 App ready。請明定循環進入點、循環接縫、就緒時的停止／切換方式，以及啟動失敗、取消與素材缺件時的顯示行為。
+- **請交付**：在既有 display design authority 更新選定行為，提供 128×128 OLED 使用的離線逐格素材、幀序／時間與可觀看的預覽；交 Tester 更新直接影響的 Test Spec（BETA-T-003／004），再交 Developer。沿用既有 Fullscreen owner／Arbiter 路徑，負載下可略過過期幀，不累積補播。
+- **範圍**：本次處理開頭動畫及暖機等待畫面。既有打字機修正與其他已完成 BETA 結果保留；纜車偶發卡幀暫忽略。Deploy 另於 BETA 後討論外部服務管理。
 
 ### 工作包與估點
 
@@ -17,6 +49,19 @@
 **合計 9 點**，涵蓋上述實作、資料整理與工作站回歸準備。Pi 實測、人工判讀與由結果觸發的修正另依實際結果處理。
 
 - **實作結果**：安裝完成訊息和 `run.sh --help` 提供實際安裝入口、OLED 待機、按鈕啟停、stderr 與產品日誌位置。App 與 Vision 從 Linux `/proc` 取得程序建立時間並轉換為 `CLOCK_MONOTONIC`，起點精度為一個 kernel clock tick。Vision 子程序在成功暖機的 READY 回報兩個時間點，由父程序記下接收時間。Resource Manager 完成按鈕 arm 後記下就緒時間。診斷只記固定事件與整數時間，保留循序啟動、單次暖機與 optional 降級。 [Linux process stat](https://github.com/torvalds/linux/blob/v6.12/fs/proc/array.c) · [Linux 時鐘](https://docs.kernel.org/core-api/timekeeping.html)
+
+### Pi 實機複驗結果
+
+同一份修正內容、同一隔離安裝與已補回 Gemma 逾時的設定，完成三個 Session、重連通知及重啟對話。實際錄得三次 `ALSA_CAPTURE_OVERRUN_RECOVERED`、零次 `AUDIO_CAPTURE_FAILED`，兩次長按停機都以 `0` 結束。原始產品與終端日誌留在 `beta-dev-c928870-fix1.eAxRpyyW`，整輪產品日誌為 `manual-main-application.log`，計數為 `manual-public-summary.log`。測試 App、broker 與硬體已釋放。
+
+| Test ID | Developer 觀察與 USER 判讀 |
+| :--- | :--- |
+| `BETA-T-001` | 從 `/tmp` 直接啟動隔離 `run.sh` 至待命並完成第一輪原聲對話。另用不存在的設定檔確認 stderr 指出缺失，exit `2`。安裝訊息與 `run.sh --help` 已在 Pi 執行。 |
+| `BETA-T-002` | loopback peer 收到一則合法命令，USER 確認只聽到一次「已送出」。broker 離線時 App 仍完成第三輪語音。重啟同一 broker 後送出一則通知，USER 確認聽到「外部通知」。 |
+| `BETA-T-003` | 三段耗時及順序已確認。Look 回答杯子與筆電，USER 確認兩者都在取景中。實際場景與 Test Spec 指定的單杯場景有差異，USER 指示免重測。 |
+| `BETA-T-004` | USER 在播音中短按並回待命，第三輪未見舊文字，長按停止後畫面全黑，待命黑屏後可再短按開始對話。USER 在整輪操作時未看到 Boot 動畫，隨後使用同一份隔離安裝從 `run.sh` 另啟動一次，親眼確認實體 OLED 播出 Boot 動畫（`app-console-boot-check.log`）。「準備中」纜車卡幀仍是現場觀察。 |
+| `BETA-T-005` | 同一 App 完成三輪、正常停止後以同一入口重啟並完成問答。兩次 `MemAvailable` 為 `2,542,800`／`1,934,656 kB`，溫度為 `49.6`／`54.0 °C`。 |
+| `BETA-T-006` | Pi 私下掃描本輪產品日誌及兩份 App 終端輸出，共三個檔案。涵蓋啟動、語音、派發、broker 離線與重連通知。指定內容與敏感欄位違規命中數為 `0`。 |
 
 ### 驗證命令與執行點
 
@@ -70,16 +115,16 @@ rg 'APP_PROCESS_STARTED|VISION_READY|BUTTON_INPUT_ARMED' "$BETA_ROOT/logs/applic
 | Vision 程序至 App 接到 READY | (`VISION_READY.received_ns` − `VISION_READY.process_started_ns`) / 1,000,000,000 |
 | 黑圖暖機 | (`VISION_READY.warmup_completed_ns` − `VISION_READY.warmup_started_ns`) / 1,000,000,000 |
 
-檢查黑圖暖機完成、App 接到 Vision READY、按鈕 arm 的時間順序，依 Test Spec 用 Session 1 的實際短按確認可用。Pi 量測及判讀待執行。 [BETA-T-003](../test_spec/test_spec_BETA.md#beta-t-003-啟動量測與首次-look)
+Pi 已依上述命令判讀黑圖暖機完成、App 接到 Vision READY、按鈕 arm 的順序。Session 1 的實際短按已確認按鈕可用。 [BETA-T-003](../test_spec/test_spec_BETA.md#beta-t-003-啟動量測與首次-look)
 
 ### Beta inventory
 
-下表記錄工作站可定位的產品基線。Verify 在安裝後補記實際 OS 套件版本與所用 fixture，並核對缺少持有人授權資料的條目。`amqtt` 與 loopback peer 是驗收工具。
+下表記錄產品基線及 Pi 上已核對的安裝版本。Core 與 M7 自有素材的持有人授權聲明仍待確認。`amqtt` 與 loopback peer 是驗收工具。
 
 | 已納入組件 | 版本、來源與授權 | 已知限制 |
 | :--- | :--- | :--- |
 | Snowboard Core、`run.sh` 與 M7 視覺素材 | `sbd` 0.1.0，M7 基線加上本輪 BETA 工作樹。圖示和動畫由 Core `assets/` 提供，WAKE Gondola v2.0。Core 與自有圖像的授權聲明待專案持有人確認。 | 安裝後以前景啟停，具體硬體、模型與裝置設定由安裝者提供。 |
-| Pi OS、controller 與原生硬體依賴 | Pi 5 aarch64 / Debian 13 / CPython 3.13.5 為目標基線。Python 依 PSF 授權，PyYAML 與 Pillow 依 wheel 授權（工作站 metadata 為 MIT、MIT-CMU）。PiCamera2、libcamera、gpiod、ALSA 依目標 Debian 套件的版本、copyright 與授權檔。`pyalsaaudio` 0.11.0、`samplerate` 0.2.4 依既有音訊 lock 與各套件 notice。 | 以實際 controller venv 與 Pi OS 套件補版本和授權；需本機 CSI、GPIO、SPI、ALSA。 [Pi runtime](../runbooks/m3_rpi_validation.md#3-軟體環境建置與依賴安裝) · [音訊 lock](../../requirements/rpi-audio-option-a.txt) |
+| Pi OS、controller 與原生硬體依賴 | Pi 5 Model B Rev 1.1、aarch64 `6.12.47+rpt-rpi-2712`、CPython 3.13.5（PSF）。Pi controller venv 版號及 metadata 為 PyYAML 6.0.2（MIT）、Pillow 11.1.0（MIT-CMU）、pyalsaaudio 0.11.0（PSF）、samplerate 0.2.4（MIT，底層 libsamplerate BSD-2-Clause）。目標套件為 PiCamera2 0.3.37-1（BSD-2-Clause）、libcamera 0.7.1+rpt20260609-1、gpiod 2.2.1-2+deb13u1、ALSA 1.2.14-1+rpt1（LGPL-2.1+）。libcamera 與 gpiod 的各檔案授權依 Pi `/usr/share/doc/python3-libcamera/copyright`、`/usr/share/doc/python3-libgpiod/copyright`。 | 需本機 CSI、GPIO、SPI、ALSA。實測音訊 capture／playback 皆為 `hw:0,0`。 [Pi runtime](../runbooks/m3_rpi_validation.md#3-軟體環境建置與依賴安裝) · [音訊 lock](../../requirements/rpi-audio-option-a.txt) |
 | ASR 與 VAD | whisper.cpp 1.9.2／`ggml-base-q8_0.bin` 與 Silero VAD 6.2.1，均 MIT。ONNX Runtime 1.29.0 及 runtime 依 M4a notice。 | 中文 ASR、16 kHz 輸入、固定 VAD endpoint，均本機 CPU。 [音訊 notice](../../requirements/m4a/THIRD_PARTY_NOTICES.md) |
 | Gemma 與 LiteRT-LM | Gemma 4 E2B mobile、LiteRT-LM API 0.16.0，來源及 Apache-2.0 依 M4b notices。產品使用 `core-m5-tool-001` 動作設定。 | 本機 CPU、固定可使用能力，生成語意與耗時仍由實機判讀。 [LLM notices](../../requirements/m4b/THIRD_PARTY_NOTICES.md) · [M5 tool profile](../../requirements/m5tool/product-profile.json) |
 | 原聲 TTS | `matcha-zh-en-default-sid-0`，sherpa-onnx／core 1.13.5，Matcha acoustic model 與 Vocos 使用交付中列明的來源、Apache-2.0 與嵌入素材 notices。 | 沿用 SID 0，既有訓練資料與聲線來源限制見 M4a notices。 [TTS 選型](../model_spec.md#23-tts) · [音訊 notice](../../requirements/m4a/THIRD_PARTY_NOTICES.md) |

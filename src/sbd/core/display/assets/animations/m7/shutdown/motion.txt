@@ -1,8 +1,10 @@
-# M7 Shutdown Animation - 3-Color (Titanium Grey + Alpine Blue + Deep Burgundy Centerline) (v1.5)
-Version: v1.5
+# M7/BETA Shutdown Animation - Slim Snowboard Ollie into Bag & Drag Off Left (v2.0)
+Version: v2.0
 Name: shutdown
 Target Layout: LYT-FULLSCREEN (128x128 RGB OLED)
-Palette: Matching Boot v1.2 (Titanium Grey + Alpine Steel Blue + Deep Burgundy Centerline & Zipper Pull).
-Frame Count: 21 (frame_00.png to frame_20.png)
-Exact Durations (ms): [160, 130, 130, 130, 130, 130, 120, 120, 120, 140, 130, 130, 120, 120, 120, 120, 120, 120, 120, 130, 380]
-Total Duration: 2920 ms
+Palette: Matching Boot v2.0 (Slim Titanium Grey + Alpine Steel Blue + Deep Burgundy Centerline snowboard, matching 3-color Snowboard Bag & Zipper Pull, twilight alpine floor, pure black final frame).
+Structure: Glide in from left (frame_00..frame_05) -> Ollie into open bag (frame_06..frame_12) -> Lid close, zip & sparkle lock (frame_13..frame_17) -> Drag off-screen left (frame_18..frame_24) -> Fade '關機中' to pure #000000 black (frame_25..frame_27).
+Frame Count: 28 (frame_00.png to frame_27.png)
+Final Frame: frame_27.png (pure #000000 black)
+Exact Durations (ms): [95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 110, 110, 205]
+Total Duration: 2800 ms

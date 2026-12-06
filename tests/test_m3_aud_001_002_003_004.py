@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+import errno
 import math
 import struct
 import time
@@ -41,7 +43,7 @@ def _stereo_s32(left: list[int], right: list[int]) -> bytes:
 class _RawSource:
     def __init__(
         self,
-        chunks: list[bytes],
+        chunks: list[bytes | tuple[int, bytes]],
         *,
         pause_on_read: int | None = None,
         on_read: Callable[[], None] | None = None,
@@ -52,7 +54,7 @@ class _RawSource:
         self.reads = 0
         self.close_calls = 0
 
-    def read(self) -> bytes:
+    def read(self) -> bytes | tuple[int, bytes]:
         self.reads += 1
         if self._on_read is not None:
             self._on_read()
@@ -246,6 +248,46 @@ def test_m3_aud_004() -> None:
         assert all(not item.pending for item in resamplers)
         await audio.stop()
     asyncio.run(scenario())
+
+
+@pytest.mark.asyncio
+async def test_beta_capture_overrun_drops_partial_frame_and_filter_state() -> None:
+    before_overrun = _stereo_s32([1_000_000] * 301, [0] * 301) + b"\xff"
+    silence = bytes(960 * 8)
+    source = _RawSource([before_overrun, (-errno.EPIPE, b""), silence])
+    resamplers = iter((_StreamingDecimator(), _StreamingDecimator()))
+    audio = AlsaAudioInput(_alsa_config(), source_factory=lambda: source,
+                           resampler_factory=lambda: next(resamplers))
+
+    await audio.start()
+    try:
+        stream = audio.frames()
+        assert await anext(stream) == bytes(640)
+        assert source.reads == 3 and source.close_calls == 0
+        await stream.aclose()
+        assert source.close_calls == 1
+    finally:
+        await audio.stop()
+
+
+@pytest.mark.asyncio
+async def test_beta_repeated_capture_overrun_releases_stream_without_retry_loop() -> None:
+    failed = _RawSource([(-errno.EPIPE, b""), (-errno.EPIPE, b""), bytes(960 * 8)])
+    reopened = _RawSource([bytes(960 * 8)])
+    sources = iter((failed, reopened))
+    audio = AlsaAudioInput(_alsa_config(), source_factory=lambda: next(sources),
+                           resampler_factory=_StreamingDecimator)
+
+    await audio.start()
+    try:
+        with pytest.raises(OSError, match=f"status {-errno.EPIPE}"):
+            await anext(audio.frames())
+        assert failed.reads == 2 and failed.close_calls == 1
+        stream = audio.frames()
+        assert await anext(stream) == bytes(640)
+        await stream.aclose()
+    finally:
+        await audio.stop()
 
     complete = _FakePCM([2])
     output = AlsaAudioOutput(_alsa_config())
