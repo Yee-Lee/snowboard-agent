@@ -75,7 +75,7 @@ class MatchaTTSAdapter:
         self,
         config: TTSConfig,
         *,
-        lock: AudioArtifactLock,
+        lock: AudioArtifactLock | None,
         child_factory: Callable[[], _Child] | None = None,
         fault_injector: DeterministicFaultInjector | None = None,
     ) -> None:
@@ -98,7 +98,27 @@ class MatchaTTSAdapter:
 
     def _default_child(self) -> FramedProcess:
         config = self._config
-        assert config.runtime_python and config.model_path and config.vocoder_path and config.artifact_lock_path
+        assert config.runtime_python and config.model_path and config.vocoder_path
+        if config.voice_profile == "r1":
+            worker = Path(__file__).with_name("worker.py")
+
+            def r1_argv(workdir: Path) -> list[str]:
+                return [
+                    str(config.runtime_python), str(worker),
+                    "--model-dir", str(config.model_path), "--vocoder", str(config.vocoder_path),
+                    "--voice-profile", "r1", "--work-dir", str(workdir),
+                ]
+
+            return FramedProcess(
+                argv_builder=r1_argv,
+                work_root=Path(tempfile.gettempdir()) / "sbd-r1-tts",
+                expected_ready={},
+                ready_timeout=config.child_ready_timeout_seconds,
+                terminate_timeout=config.child_terminate_timeout_seconds,
+                kill_timeout=config.child_kill_wait_timeout_seconds,
+                environment=offline_child_environment(),
+            )
+        assert config.artifact_lock_path and self._lock is not None
         runtime_lock = config.artifact_lock_path.parent / "tts-rpi-cp313.json"
         expected = {
             "runtime_lock_sha256": _file_sha256(runtime_lock),
@@ -153,7 +173,13 @@ class MatchaTTSAdapter:
                 self._cancel_sent_for = None
                 payload = b""
                 try:
-                    await self._child.send({"protocol": 1, "op": "GENERATE", "request_id": request_id, "text": text, "voice_id": "matcha-zh-en-default-sid-0"})
+                    await self._child.send({
+                        "protocol": 1, "op": "GENERATE", "request_id": request_id, "text": text,
+                        "voice_id": (
+                            "matcha-r1-sid-0" if self._config.voice_profile == "r1"
+                            else "matcha-zh-en-default-sid-0"
+                        ),
+                    })
                     injector = self._fault_injector
                     if injector is not None and injector.fire(
                         "tts.child.exit", self.backend_identity()
@@ -343,7 +369,7 @@ class MatchaTTSAdapter:
         return {
             "backend": "matcha",
             "driver": self._config.driver,
-            "artifact_lock_sha256": self._lock.digest,
+            **({"voice_profile": "r1"} if self._config.voice_profile == "r1" else {"artifact_lock_sha256": self._lock.digest}),
             "pid": int(pid) if type(pid) is int else 0,
             "live": (
                 type(pid) is int

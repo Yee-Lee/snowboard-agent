@@ -447,6 +447,10 @@ def _validate_m4b_llm(config) -> None:
 
 def _validate_m4a_tts(tts) -> None:
     path = "action.tts"
+    if tts.voice_profile not in {"baseline", "r1"}:
+        raise ConfigValueError(f"{path}.voice_profile is unsupported")
+    if tts.driver in {"mock", "null"} and tts.voice_profile != "baseline":
+        raise ConfigValueError(f"{path}.voice_profile requires real TTS")
     real_fields = (
         tts.engine_name, tts.model_path, tts.vocoder_path, tts.runtime_python,
         tts.artifact_lock_path, tts.voice_id, tts.native_sample_rate,
@@ -460,7 +464,7 @@ def _validate_m4a_tts(tts) -> None:
         raise ConfigValueError(f"{path}.driver is unsupported: {tts.driver}")
     exact = {
         "engine_name": "sherpa-onnx-1.13.5-matcha",
-        "voice_id": "matcha-zh-en-default-sid-0",
+        "voice_id": "matcha-r1-sid-0" if tts.voice_profile == "r1" else "matcha-zh-en-default-sid-0",
         "native_sample_rate": 16000,
         "native_channels": 1,
         "native_sample_format": "s16_le",
@@ -469,7 +473,12 @@ def _validate_m4a_tts(tts) -> None:
         if getattr(tts, field) != expected:
             raise ConfigValueError(f"{path}.{field} must be {expected!r}")
     _required_absolute_path(tts.model_path, f"{path}.model_path", directory=True)
-    for field in ("vocoder_path", "runtime_python", "artifact_lock_path"):
+    fields = ("vocoder_path", "runtime_python")
+    if tts.voice_profile == "baseline":
+        fields += ("artifact_lock_path",)
+    elif tts.artifact_lock_path is not None:
+        raise ConfigValueError(f"{path}.artifact_lock_path must be null for the R1 profile")
+    for field in fields:
         _required_absolute_path(getattr(tts, field), f"{path}.{field}")
 
 

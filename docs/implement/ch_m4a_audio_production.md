@@ -154,6 +154,20 @@ TTS output已等於Core AudioOutput stream format；48 kHz stereo S32_LE轉換�
 
 Error/cancel/timeout/force-abort與ASR遵守同一§4.3規則。Actual Matcha child必須覆蓋success/error/timeout/cancel；force-abort可使用可控hang double補足SIGKILL路徑，但至少另有actual child的SIGTERM→waitpid證據。每個case後assert child/thread/fd/iterator/stream/device-owner為零，並以相同baseline完成下一次success。
 
+### 6.4 Beta-ext Voice R1 增量（2026-12-07）
+
+本節只擴充可選音色；profile、資產來源、固定生成參數、增益、失敗與驗收範圍以
+[`BETA §6.1`](../milestones/BETA.md#61-beta-ext-voice-r1) 為準。
+`voice_profile=baseline` 沿用原聲。`voice_profile=r1` 使用明確的模型／Vocos／runtime 路徑，
+factory 不讀取原聲 artifact lock，adapter 的 lock 依 profile 改為可選；缺件不得建立可用的
+R1 backend。每次啟動只載入一套音色，rebuild 使用同一 profile。
+
+R1 是 §6.1 與 §7.2 中「所有 real TTS 必讀原聲 lock」的明確例外，不能將原聲模型 identity
+套到 R1，也不能將 R1 設定放寬到原聲。新 R1 路徑不加入資產／設定 digest startup 檢查；
+只以必要路徑、實際載入與 runtime 值確認可用性。既有 TTSAdapter 公開介面、Speak／Audio HAL、
+offline launch 與中斷後 rebuild ownership 維持現行契約。§7.1 的原聲固定值不適用於 R1 voice ID；
+共用 TTSConfig schema 的增量見 [Ch 10](ch10_config.md)。
+
 ## 7. Config and composition
 
 ### 7.1 Schema additions

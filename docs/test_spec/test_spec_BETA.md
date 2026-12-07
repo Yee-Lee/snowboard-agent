@@ -222,3 +222,193 @@ PY
 - **證據定位** — Pi `~/beta-display-align.jaJDGOvy/tester-verify-20261206.log`、`boot-v2-regression.log`、`boot-v2-recording.exit` 與 `~/beta-dev-c928870-fix1.eAxRpyyW/{startup-timing.log,resources-before.log,resources-after.log,manual-public-summary.log,portable.log,native-capture-overrun.log,install.log,launcher-help.log,peer.log,missing-config.vpyLdA0P/}`。
 
 **Disposition — BETA Verify PASS（`BETA-T-001`–`BETA-T-006`）。** 下一步由 **Designer** 填入 [BETA Evidence Index](../milestones/BETA.md#53-evidence-indexbeta-accepted-時填入)、更新 `docs/status/current.md` 並依 [`docs/roles/git.md`](../roles/git.md) 準備提交草案供 USER 核准（Tester 不直接修改 `current.md`）。
+
+## 5. Beta-ext Voice R1 增量 Test Spec（2026-12-07）
+
+**Disposition：B+C Verify PASS（2026-12-07）；正式結果見 §5.5。**
+依 [BETA §6.1](../milestones/BETA.md#61-beta-ext-voice-r1)、
+[Ch 10 TTSConfig](../implement/ch10_config.md) 與
+[TTS §6.4](../implement/ch_m4a_audio_production.md#64-beta-ext-voice-r1-增量2026-12-07)。
+本節是目前 Voice R1 工作包的測試權威，與 §1–4 已 Accepted 的 `BETA-T-001`–`006` 結果分開。
+不重跑 BETA 全矩陣，不開新訓練／音質排名或 Deploy 測試；不增加 review／freeze／互簽。
+Designer 可依本節 Ready disposition 同步 current routing；不需要另一次文件核准才交 Developer。
+
+### 5.1 價值、風險與執行準備
+
+| Test ID | 要防止的產品失敗 | 執行環境 |
+| --- | --- | --- |
+| `VR1-A-001` | 原聲設定不相容、錯選音色、錯配被接受、設定工具破壞其他能力 | 工作站與 Pi 的受影響自動測試 |
+| `VR1-A-002` | R1 固定生成設定遺漏、重複增益或削波造成音量失真 | 工作站與 Pi 的受影響自動測試 |
+| `VR1-P-001` | 共用 factory／adapter／worker 改動導致原聲無法完成對話 | Pi 正式 App、實體音訊 |
+| `VR1-P-002` | R1 未接入正式對話、中斷仍播舊音、下一輪無聲或明顯資源影響 | Pi 正式 App、實體按鍵及音訊 |
+| `VR1-P-003` | R1 缺件仍 READY、靜默換音色、無法切回原聲 | Pi 代表缺件與原聲復原 |
+
+只追加對上述風險有判定價值的 assertions。中斷測試直接確認舊播音停止與下一輪可用，不附加
+通用 owner 清單或每個 case 的關機矩陣。若實作另外改到錯誤收斂或 worker 終止路徑，再加入
+直接對應的現有回歸；不得僅因沿用模板要求全量 lifecycle 測試。
+
+執行準備：
+
+- 使用 BETA Accepted 基礎加上本次 Voice R1 增量，從同一待驗內容建立 Pi 隔離安裝。
+  本節編寫時尚無 Developer candidate；正式 Verify 前由 Developer 提供實際版本／工作樹
+  定位、啟動與測試命令及 Pi 位置。未實作或無法定位時不執行產品驗收，也不填 PASS。
+- 設 `VR1_APP` 為該安裝的絕對路徑，`VR1_PYTHON` 為其測試用 Python，`VR1_REPO` 為待驗
+  checkout；`VR1_BASE_CONFIG` 是保留的目前原聲產品設定，省略 `voice_profile`；
+  `VR1_CONFIG` 為工具從該設定另存的 R1 設定。兩份設定均使用目前 Core 的真實 ASR／LLM／
+  TTS／音訊及按鍵，僅改本次 TTS 必要欄位。資產使用 BETA §6.1.2 的明確路徑，不套舊 POC
+  整份設定；資產及原始設定保留 Pi 私有目錄，不進 Git。
+- Pi 已有 R1 資產，測原聲時也保留它們，用來發現錯誤的自動選用。原聲與 R1 App 依序執行，
+  不同時占用按鍵與音訊。若另一條線在同機運行服務，由 operator 先停止該服務；本線不修改
+  Deploy 設計或設定。
+- 使用同一 `run.sh` 以 `--config` 切換設定。正常對話每次 App 上限 15 分鐘，到限正常停止，
+  未完成項目記 `Incomplete`；各產品階段沿用現行 timeout。缺件啟動外層上限 180 秒，測試
+  套件上限 300 秒；外層逾時不是產品正常退出，也不是 PASS。
+- 沿用產品既有私有日誌位置，記下本輪範圍。移轉內容如確實需要核對，由 operator 在邊界
+  獨立做一次；測項及 App startup 不計算或驗證 source／patch／config／model／artifact／
+  evidence／text digest。
+
+### 5.2 自動測試
+
+#### `VR1-A-001` 設定相容、選用及保存
+
+透過正式 `load_config()`／factory 與設定工具執行，native engine 可使用能觀察實際載入參數的
+替身；不以固定回傳成功的 mock 代替設定解析或 profile 分派。
+
+1. 同一有效原聲設定，分別省略及明寫 `voice_profile: baseline`，均選
+   `matcha-zh-en-default-sid-0` 與原聲模型。即使 R1 資產存在，factory 仍建立原聲路徑。
+   這兩次是預設相容與顯式選擇的同一測試，不另開全產品案例。
+2. 明選 `r1`、`matcha-r1-sid-0`、`artifact_lock_path: null` 及有效資產路徑，factory
+   將 R1 選擇傳到 adapter／worker；不讀原聲 lock、不搜尋 POC 路徑、不載入原聲模型。
+   不以 wire 欄位或類別內部形狀相同作 assertion，只驗證實際選用。
+3. 各用一例不支援的 profile、`baseline` 配 R1 voice ID、`r1` 配原聲 voice ID，以及
+   `mock`／`null` 配 `r1`。要求正式解析／validation 拒絕並指出相應欄位；不得先載入 native
+   模型。原聲及 mock／null 其餘行為只跑實作直接影響的既有測試。
+4. 由含至少一個非 TTS 相對路徑的測試產品設定生成 R1 設定。直接比較原設定前後實值，原檔
+   不變；用正式 loader 載入兩份設定，非 TTS 欄位的有效值與解析後路徑一致。R1 設定只改
+   設計要求的 TTS 欄位；不將私有設定內容或路徑輸出到公開結果。
+
+**PASS**：上述有效選擇與拒絕分支全部成立，且設定工具保留原聲與其他能力設定。
+
+#### `VR1-A-002` R1 生成 profile 與增益
+
+1. 使用能捕捉 native engine 建構／生成參數的替身，經實際 worker 合成路徑確認
+   `model-steps-6.onnx`、指定 Vocos、noise `0`、sid `0`、speed `1`、length scale `1`、
+   CPU `2` threads、max one sentence、silence scale `0.2`。ODE6 由模型選擇表達，
+   不新增可調 ODE 設定或檢查模型 digest。重用同一實際設定傳遞測試確認 baseline 仍用原聲
+   參數，不強制測試數量或逐欄 snapshot。
+2. 對實際增益／PCM 轉換路徑各輸入一段靜音、低峰值及會觸發限幅的已知 float 樣本。
+   非靜音參考倍率為 `10 ** (7.7033 / 20)`；若放大後峰值超過 `0.95`，用
+   `0.95 / max(abs(samples))` 作整句倍率。靜音保持靜音；其餘樣本以同一倍率縮放，
+   S16_LE 量化與參考值差不超過一個 LSB，峰值不超過 `0.95` 加一個 LSB。
+   以實際輸出樣本驗證未重複增益、未逐樣本硬削波、未加入 EQ／壓縮。
+3. 驗實際輸出為非空 `16 kHz mono S16_LE`、byte 數可整除 2；不在本測項重測 Audio HAL
+   已 Accepted 的格式轉換，真實出聲由 Pi 情境覆蓋。
+
+**USER 選定 B+C 的增量（2026-12-07）**：前述增益 oracle 仍驗證 EQ 前的整句倍率；在實際 worker 合成路徑另用已知混合頻率訊號驗證 R1 EQ：20 Hz 相對 2500 Hz 的能量下降、2500 Hz 相對 400 Hz 提升，非限幅案例的整段 RMS 保持在量化容差內，峰值不超過 0.95 加一個 LSB；全零不產生噪音。只驗有實際產品價值的頻帶與音量邊界，不逐個係數作 snapshot。確認原聲實際合成路徑不套 EQ。Pi 的 `VR1-P-002` 改用帶此 EQ 的 worker，R1 測試設定明確設 `core.audio.output.volume_percent: 35`；原聲保留原設定。這是 USER 授權的非 TTS 音量例外，設定工具本身仍須保留非 TTS 有效值。重跑本次直接影響的自動測試與 Pi 三情境，先前未帶 EQ 的 run 不作 B+C 通過證據。新增 EQ 在 TTS child 執行，不可造成舊片段在中斷後送出；沿用本輪中斷／下一輪驗證即可，不擴充全量 lifecycle 矩陣。
+
+**PASS**：profile 正確傳遞，增益及輸出滿足上述條件。這些是產品參數與失真邊界，不能以
+聽感偏好取代。R1 悶糊／英文／數字前端限制不另立音質升級門檻。
+
+Developer 將上述測試納入既有 config 與 TTS 測試模組，若工具需獨立測試可加直接對應模組。
+適用套件的最小命令形式如下；在工作站及 Pi 各執行一次，先將變數設為實際路徑：
+
+```bash
+cd "$VR1_REPO"
+PYTHONPATH=src timeout 300s "$VR1_PYTHON" -m pytest -q \
+  tests/test_config.py tests/test_m4a_tts_001.py tests/test_m4a_tts_002.py
+```
+
+若另有本工作包的工具測試模組，在同一次命令附加該模組；Developer 必須提供最後的完整命令。
+適用案例全數通過，不能以 skip／xfail 代替。此處只是執行規格，未執行也不宣稱現有套件已覆蓋 R1。
+
+### 5.3 Pi 正式產品情境
+
+#### `VR1-P-001` 原聲設定向後相容
+
+1. 保留已存在的 R1 資產，從安裝目錄外，用省略 `voice_profile` 的原聲設定啟動正式 App：
+
+   ```bash
+   cd /tmp
+   "$VR1_APP/run.sh" --config "$VR1_BASE_CONFIG"
+   ```
+
+2. 待機後短按，透過麥克風問「請問大象有幾條腿？」或其他能正常回答的簡短問題，聽完回答。
+   由實際模型選擇的 runtime 值確認使用原聲，並實聽喇叭輸出；不以 voice ID 日誌單獨代替
+   真實選用與出聲。正常停止 App。
+
+**PASS**：既有設定可啟動，真實 ASR／LLM／TTS 完成一次語意相符且可聽的原聲回答；未因 R1
+資產存在而改選 R1。既有 BETA 證據不替代這次共用程式修改後的原聲回歸。
+
+#### `VR1-P-002` R1 對話、中斷、下一輪及資源觀察
+
+1. 用同一安裝入口指定 `VR1_CONFIG` 啟動，透過實際載入值確認 R1 模型與固定生成 profile。
+   在待機時記一次整機 `MemAvailable`。短按並透過麥克風提問，聽完一輪 R1 回答。
+2. 在這一輪回答記錄單調時鐘的 Speak 開始，以及 AudioOutput 第一次成功向實際 HAL 寫入
+   非空音訊的時間，兩者差為本輪首個音訊輸出等待。它包含整段合成等路徑，不能拿 worker
+   首 PCM 或 POC `0.56–0.97 s` 冒充；HAL 寫入時間也不宣稱等於人耳聽到首聲的時間。
+3. 再問一個會出聲的問題，在喇叭正播放回答時短按中斷。觀察舊回答停止，依現有按鍵流程
+   進入下一輪一般問答，確認可再次出聲，且沒有舊回答延後混入。復原若重建 worker，確認
+   新 worker 實際仍選 R1；不額外故障注入以強迫每次都重建。
+4. 從 TTS READY 至上述下一輪結束，收集這段期間實際使用的 TTS 子程序 `VmHWM`，如因
+   中斷重建則涵蓋前後兩個程序；記錄各程序的 RSS 高水位及其中最大值，不將單程序值稱為
+   整機峰值。整機在待機、第一輪合成期間及下一輪後各取一次 `MemAvailable`，保留取樣階段
+   與數字，不將離散樣本稱為整機最低值。正常停止 App。
+
+**PASS**：正式 R1 對話可聽、中斷後舊回答停止、下一輪能再出聲且仍用 R1；有可解釋的首聲
+等待與記憶體觀察。POC `236–244 MiB` 僅為 TTS 參考，不是 PASS 上限。不得自行新增延遲／
+記憶體數值門檻。若產品已 timeout、無聲或崩潰，對應行為直接 Fail；若觀察到其他能力明顯
+受影響，將具體受影響行為交 Designer 確定追加範圍或門檻後再結案，不擴為全量 Look／MQTT。
+無法取得所需量測時，行為可分別記錄，但本 Test ID 為 Incomplete。
+
+#### `VR1-P-003` 代表缺件失敗與原聲復原
+
+1. 從有效 R1 設定另存測試設定，僅把 `vocoder_path` 改成新建空目錄下不存在的檔案。
+   不移動／刪除正式 R1 或原聲資產。設 `VR1_BAD_CONFIG` 為該測試設定路徑、`VR1_CASE` 為
+   Pi 私有結果目錄；記下本次 App 日誌起點。
+
+   ```bash
+   timeout --signal=INT --kill-after=60s 180s \
+     "$VR1_APP/run.sh" --config "$VR1_BAD_CONFIG" \
+     >"$VR1_CASE/stdout" 2>"$VR1_CASE/stderr"
+   VR1_EXIT=$?
+   ```
+
+2. 保留退出碼，檢查本輪終端與產品日誌。錯誤須能定位 TTS vocoder 缺件；TTS 不報 READY，
+   不改載原聲、不進入可用對話。App 須主動非零退出，`124`／`137` 或 operator 強制停止
+   不算產品正確退出。
+3. 不刪 R1 資產，也不重裝原聲，立即用同一 `run.sh` 指定保留的 `VR1_BASE_CONFIG` 重啟。
+   短按、麥克風提問並聽完一輪原聲回答，再正常停止。
+
+**PASS**：代表缺件清楚失敗而無靜默 fallback；改回既有原聲設定即可重啟及真實出聲。
+其他必要資產的缺件只有實作走不同且有風險的路徑才追加，不逐檔建立 Pi 矩陣。
+
+### 5.4 判定與交付
+
+- `VR1-A-001`–`002` 與 `VR1-P-001`–`003` 的本次執行結果見 §5.5；本節不改寫 BETA Accepted。
+- 正式 Verify 以同一待驗內容完成適用自動及 Pi 情境後，逐 ID 記 PASS／Fail／Incomplete。
+  任一適用 Fail 回 Developer；缺實機、量測或人工出聲觀察為 Incomplete，不得寫 Accepted。
+- 證據僅記待驗內容及 Pi run 的必要定位、完整測試命令、結果與本節要求的量測，原始資料留在
+  Pi 私有目錄。公開結果不含 transcript／TTS text／raw model output／PCM／credential／
+  私有設定內容；以 stable error code、選用正確與出聲等 boolean、必要 count 及時間／記憶體
+  數字表達結果。日誌隱私檢查只掃本輪產品新增路徑，與本輪私有測試文字直接比較，不算 digest。
+- 全部適用情境 PASS 且設計要求的資源影響已處理，才向 Designer 回報可記錄
+  **Beta-ext Voice R1 Accepted**；原聲仍為預設，保留已知聽感限制。Pi 上待提交內容與回工作站
+  後內容一致才可依 Git 規則準備 commit；本次未 commit。
+
+
+### 5.5 B+C Verify — PASS（2026-12-07）
+
+- **範圍／內容**：Base `1ad1570f7435358f2a84c62ba84ff9bb399c0652` 上的 Voice R1 工作樹，包含 USER 選定的 B EQ；R1 整合設定明確選 `voice_profile: r1`、播放音量 35%。原聲預設與原聲設定保留。此結論不取代 BETA Accepted，也不表示 Deploy 已驗證。
+- **Pi run**：`~/voice-r1-core-dev-20261207.jg8YoceR/bc1`；`repo/` 為待驗 source、`app/` 為獨立安裝、`verification/` 為本輪正式產品操作與觀察。未帶 EQ 的前輪只作開發觀察，不拼入本次結果。
+
+| Test ID | 結果 | 本輪證據與判定 |
+| --- | --- | --- |
+| `VR1-A-001` | PASS | 工作站 Python 3.12.3 與 Pi Python 3.13.5 的 8 個受影響模組各 99 passed，涵蓋原聲省略／顯式 profile、錯配拒絕、R1 factory、設定工具與相對路徑保留；`/tmp/voice-r1-bc-workstation-tests.log`、Pi `pi-tests.log`。完整命令見 Developer status，無 skip／xfail。 |
+| `VR1-A-002` | PASS | 同一套件驗固定生成參數、增益、R1 EQ 頻帶與 RMS／峰值邊界、原聲不套 EQ及全零輸出。移轉邊界另以實值比較 source／測試／工具與 installed source，差異 0；整合 EQ 與 USER 選定 B 波形比較，sample count 相同、最大差異 0 LSB，均非 startup 或每測項的 digest assertion。 |
+| `VR1-P-001` | PASS | 同一 B+C 候選由保留原聲設定正式重啟、實體麥克風問答與喇叭出聲；USER 回報「原聲測試沒有什麼問題」。`app/logs/application.log`、`verification/restore.stdout.log`、`restore.exit`（0）；TTS failure／ERROR／CRITICAL count 皆 0。 |
+| `VR1-P-002` | PASS | 依 §5.3 的正式對話／播音中斷／下一輪操作指示完成 B+C 主輪，USER 回報「好了，測試完成」；使用整輪完成回報，不額外要求逐項口述簽核。`r1.application.log`、`r1-observations.jsonl`、`r1.exit`（0）；已確認 live R1 與音量 35%，14 次 Speak begin→成功首個 HAL write，等待 310.929–1026.371 ms（不是 14 個對話輪），TTS 單程序 VmHWM 246,736 kB；未觀察到需追加其他能力驗證的資源失敗。 |
+| `VR1-P-003` | PASS | 只將 R1 vocoder 指向不存在的測試檔，App 主動 exit 2、錯誤定位 `action.tts.vocoder_path`，未啟動產品 logger／硬體或靜默 fallback；之後保留 R1 資產，改回原聲設定完成 P-001 同次重啟與麥克風對話，不重裝。`missing.stdout.log`、`missing.exit` 與上述 restore 證據。 |
+
+- **資源與隱私觀察**：TTS READY 的 MemAvailable 2,838,928 kB；首寫入的離散樣本 2,066,032–2,118,480 kB；process exit 3,686,208 kB。不把離散樣本稱作整機峰值，也不以 POC 數字當門檻。R1 主輪 TTS failure／ERROR／CRITICAL count 均 0；本輪已知測試文字在產品日誌命中 0。公開結果不含對話、PCM 或私有設定。
+- **本輪 MQTT 附帶診斷**：起初缺少本機測試 broker，故一次 `MQTT_SEND_NOT_CONNECTED`；補啟 loopback broker／empty peer 後 App 重連、合法命令接收 1。`mqtt-status.json`、`mqtt-fixture.log`。這是 fixture 設置修正，不是 R1 音訊失敗或實際遠端服務驗收。
+- **收尾與限制**：R1 及原聲 App 都正常 exit 0，臨時 broker／peer 已停止。保留 R1 悶糊／字音／英文／數字前端及 USER 指出的回音感觀察；原聲也有回音感，本次不宣稱去混響或音質全面升級。原始結果總表為 `verification/developer-result.json`，程式與私有設定／模型分開。交 Designer 記錄 Beta-ext Voice R1 Accepted；未 commit／push。

@@ -159,6 +159,8 @@ Tester 依 §4 指定測試命令、人工操作及通過條件。在 Raspberry 
 
 ### 6.1 Beta-ext Voice R1
 
+**工作狀態（2026-12-07）**：**Beta-ext Voice R1 Accepted（B+C）**。工作站與 Pi 自動測試各 99 passed，USER 完成 B+C 主輪及原聲復原；正式結果見 [Test Spec §5.5](../test_spec/test_spec_BETA.md#55-bc-verify--pass2026-12-07)。此線僅處理 Voice R1；Deploy 由 USER 在另一條線討論，不作為本工作包 entry。
+
 Beta-ext 第一個工作包以 BETA Accepted 的 Core 為基礎，導入可選 TTS 音色。原聲仍為預設。
 操作者在啟動設定中明確選用 R1，每次啟動只載入一套音色。換回原聲設定後重啟即可恢復原聲。
 [Voice R1 交付](../outsource/pm_handoff/DELIVERY-VOICE-POC-R1-P5-001.md)
@@ -172,5 +174,64 @@ Beta-ext 第一個工作包以 BETA Accepted 的 Core 為基礎，導入可選 T
 2. 選用 R1 完成正式對話並實際出聲，再中斷一次回答，確認舊輸出停止且下一輪能出聲。
    記錄首聲等待與相關記憶體用量，若量測顯示影響整機就緒或其他功能的回應，再補驗受影響情境。
 3. 選用 R1 時，缺少必要資產須得到可定位的啟動錯誤。換回原聲設定後，App 可正常重啟及出聲。
+
+#### 6.1.1 價值與風險
+
+價值是讓操作者使用既有交付的 R1 音色，並可透過設定恢復原聲。R1 不是音質升級：USER
+已指出悶糊／遮罩感，既有局部字音、英文及數字／時間前端限制保留。此工作包不重啟訓練、
+候選比較或全集評聽。
+
+直接風險是 profile 選錯或缺件仍啟動、共用 TTS 改動破壞原聲、回答中斷後殘留舊輸出或下一輪
+無聲，以及完整 App 下的等待與記憶體增加。測試只覆蓋這些風險與實際變更的影響面；不重跑
+已 Accepted BETA 全矩陣，不新增逐次 digest、通用 close-proof 或額外簽核。
+
+#### 6.1.2 選用與復原契約
+
+| 項目 | 本工作包契約 |
+| :--- | :--- |
+| 選擇入口 | `action.tts.voice_profile` 只接受 `baseline` 或 `r1`，省略時為 `baseline`。既有原聲設定不需新增欄位。`mock`／`null` 沿用原行為，不可選 `r1`。 |
+| 原聲 | 保留既有 `matcha-zh-en-default-sid-0`、模型與生成設定。選 `baseline` 不得因 Pi 上存在 R1 檔案而改選 R1。 |
+| R1 | `driver: sherpa_matcha`、`voice_profile: r1`、`voice_id: matcha-r1-sid-0`、`artifact_lock_path: null`；模型目錄、Vocos 與 isolated runtime 由操作者明確提供，不從 POC 工作目錄自動搜尋。 |
+| 設定保存 | 從目前 Core 產品設定另存 R1 設定，保留其他設定的有效值及相對路徑解析結果，不直接用舊 POC 完整設定取代目前設定。私有設定與模型不進 Git。 |
+| 啟動 | 每次 App 啟動只載入所選音色。不支援執行中換音色；選 R1 失敗不靜默降回原聲。 |
+| 缺件與錯配 | 不支援的 profile、profile／voice ID 錯配或必要路徑缺失須回報可定位的欄位／資產類別及非零退出；TTS 不得報 READY。runtime／模型載入失敗沿用既有啟動失敗收斂。公開證據只留 stable code 與必要 boolean／count。 |
+| 切回原聲 | 停止 App，改用保留的原聲設定，再由同一安裝入口重啟；無需移除 R1 資產或重裝原聲。 |
+
+R1 必要資產為 `model-steps-6.onnx`、lexicon、tokens、`phone-zh.fst`、`date-zh.fst`、
+`number-zh.fst`、`espeak-ng-data` 及 `vocos-16khz-univ.onnx`。模型來源與 Pi locator 沿用
+[`DELIVERY-VOICE-POC-R1-P5-001` §2–3](../outsource/pm_handoff/DELIVERY-VOICE-POC-R1-P5-001.md#2-程式資產與證據的位置)，
+source commit 為 `acac488d4f4f0bfef5ccbc0461dde41e1e0ff48d`。本節記錄可選 profile 的模型變更；
+不改寫原聲 baseline。交付 patch 是實作輸入，Developer 須適配目前 Core，不能直接沿用舊 base
+的產品驗證結論。
+
+#### 6.1.3 合成與中斷邊界
+
+R1 使用既有 sherpa-onnx／core `1.13.5`、NumPy `2.5.2` isolated runtime；ODE6 在 ONNX
+模型內，noise `0`、sid `0`、speed `1`、length scale `1`、CPU `2` threads、
+max one sentence、silence scale `0.2`。每句使用單一參考增益 `+7.7033 dB`，必要時整句
+降低增益以留 `0.95` 峰值空間。USER 於 2026-12-07 比較 A／B／C／D 後，選定 **B 清晰版＋C 降音量**納入整合測試：R1 增益轉成 S16_LE 後，以 90 Hz 高通（Q 0.7071）、400 Hz -2.5 dB（Q 0.8）、2500 Hz +2 dB（Q 0.8）依序處理；每個合成片段重設濾波器狀態，濾波後以單一倍率恢復處理前 RMS，並以 0.95 峰值空間限制該倍率，再輸出 S16_LE。全零樣本維持全零，不放大近靜音殘留。處理在既有 TTS child 生成執行緒內完成，不阻塞 Core event loop；取消後不得送出該片段。原聲不套用此 EQ，不新增壓縮或任意調參功能。
+
+本輪 R1 整合設定使用既有 `core.audio.output.volume_percent: 35`，等效試聽 B 在 50% 播放時乘 0.7；不在 TTS 再乘一次 0.7。設定工具仍保留非 TTS 欄位，35% 由 operator 在 R1 測試設定明確指定；既有原聲設定仍保留。USER 指出原聲也有回音感，此 EQ 只處理清晰度，不宣稱已定位或消除回音。
+
+沿用 Speak、TTS adapter 與音訊介面，輸出為 `16 kHz mono S16_LE`。worker 仍按輸入片段
+整段合成後交出 PCM，不宣稱聲學串流。沿用目前 cancel／abort／rebuild 路徑；重建仍使用
+所選 profile。中斷後舊回答須停止，下一輪可再次出聲。新 R1 路徑不加入 startup 或每個測項
+的 source／model／artifact／evidence digest 檢查；內容核對只在必要移轉邊界由 operator
+獨立執行。既有 offline launch 與日誌隱私規則仍適用。
+
+#### 6.1.4 工作順序與驗收交接
+
+1. **Test Spec**：在當前測試權威新增獨立的 Voice R1 增量情境，依本節三項 Pi 情境及直接
+   風險訂出步驟；與已 Accepted 的 `BETA-T-001`–`006` 結果分開。缺件用一個代表案例驗證
+   失敗與原聲復原；設定／增益邊界只保留可防止實際選錯音色或失真風險的自動測試。
+2. **Developer**：適配交付中的 config model／validation、factory、adapter、worker 及設定
+   工具；同步必要範例與啟停說明。不得覆寫已送驗／Accepted 內容，以增量修正收斂。
+3. **Verify**：在 Pi 5 對待提交相同內容完成原聲對話、R1 對話／播音中斷／下一輪、缺件錯誤
+   及原聲復原。R1 對話記錄 Speak 開始至第一個實際音訊輸出的等待、TTS RSS 高水位及整機
+   可用記憶體；POC 首 PCM `0.56–0.97 s`、TTS `236–244 MiB` 僅作參考，不作整機門檻。
+   若觀察到其他能力受影響，僅補驗受影響情境；需要新增可接受門檻時回 Designer 決定。
+
+通過後記錄為 **Beta-ext Voice R1 Accepted**，保留原聲預設與已知品質限制；不取代既有 BETA
+Accepted。此線不修改 Deploy 規劃或服務設定。完成提交仍依現行 Pi 與 Git 規則處理。
 
 ---

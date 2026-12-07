@@ -11,6 +11,20 @@ def make_tts_adapter(cfg: TTSConfig) -> TTSAdapter:
     if cfg.driver == "null":
         return NullTTSAdapter()
     if cfg.driver == "sherpa_matcha":
+        if cfg.voice_profile == "r1":
+            from .matcha.adapter import MatchaTTSAdapter
+            from sbd.core.config.validate import ConfigValueError
+
+            assert cfg.model_path and cfg.vocoder_path and cfg.runtime_python
+            for name in (
+                "model-steps-6.onnx", "lexicon.txt", "tokens.txt",
+                "phone-zh.fst", "date-zh.fst", "number-zh.fst",
+            ):
+                if not (cfg.model_path / name).is_file():
+                    raise ConfigValueError(f"action.tts.model_path: R1_ASSET_MISSING ({name})")
+            if not (cfg.model_path / "espeak-ng-data").is_dir():
+                raise ConfigValueError("action.tts.model_path: R1_ESPEAK_MISSING")
+            return MatchaTTSAdapter(cfg, lock=None)
         from sbd.adaptor.audio_lock import AudioArtifactLock
 
         assert cfg.artifact_lock_path is not None

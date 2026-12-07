@@ -63,6 +63,8 @@ action:
   tool: {enabled: true, required: false}
   rest: {enabled: true, required: true}
   tts:
+    # baseline keeps the original voice; r1 requires explicit R1 asset paths.
+    voice_profile: baseline
     driver: mock
     engine_name: null
     model_path: null

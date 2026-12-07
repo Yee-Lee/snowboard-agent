@@ -128,6 +128,7 @@ class TTSConfig:
     child_ready_timeout_seconds: float = 30.0
     child_terminate_timeout_seconds: float = 5.0
     child_kill_wait_timeout_seconds: float = 2.0
+    voice_profile: Literal["baseline", "r1"] = "baseline"
 
 @dataclass(frozen=True, slots=True)
 class ActionConfig:

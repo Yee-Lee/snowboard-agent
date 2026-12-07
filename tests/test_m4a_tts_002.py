@@ -29,8 +29,8 @@ def _header(payload: bytes, request_id: int):
     return {"protocol":1,"event":"PCM","request_id":request_id,"sample_rate_hz":16000,"channels":1,"sample_format":"S16_LE","sample_count":len(payload)//2,"payload_bytes":len(payload),"pcm_sha256":hashlib.sha256(payload).hexdigest()}
 
 
-def _app_config():
-    return replace(DEFAULT_CONFIG, action=replace(DEFAULT_CONFIG.action, tts=CONFIG))
+def _app_config(tts=CONFIG):
+    return replace(DEFAULT_CONFIG, action=replace(DEFAULT_CONFIG.action, tts=tts))
 
 
 class _ReadyResource:
@@ -190,14 +190,18 @@ def test_m4a_tts_002_cooperative_cancel_returns_same_child_to_ready() -> None:
     asyncio.run(run())
 
 
-def test_m4a_tts_002_deferred_cancel_force_abort_stable_key_and_rebuild() -> None:
+@pytest.mark.parametrize("voice_profile", ["baseline", "r1"])
+def test_m4a_tts_002_deferred_cancel_force_abort_stable_key_and_rebuild(voice_profile) -> None:
     async def run() -> None:
+        config = replace(CONFIG, voice_profile=voice_profile)
+        payload = b"\x01\x00"
         original = ScriptedChild(cancel_events=[{
             "protocol": 1, "event": "CANCEL_DEFERRED", "request_id": 1,
         }])
-        replacement = ScriptedChild()
+        replacement = ScriptedChild([_header(payload, 1)], payload=payload)
         children = iter((original, replacement))
-        adapter = MatchaTTSAdapter(CONFIG, lock=LOCK, child_factory=lambda: next(children))
+        adapter = MatchaTTSAdapter(config, lock=LOCK if voice_profile == "baseline" else None,
+                                  child_factory=lambda: next(children))
         await adapter.start()
         operation = asyncio.create_task(anext(adapter.synthesize("private")))
         await original.receive_entered.wait()
@@ -210,8 +214,12 @@ def test_m4a_tts_002_deferred_cancel_force_abort_stable_key_and_rebuild() -> Non
         operation.cancel()
         with pytest.raises(asyncio.CancelledError):
             await operation
-        await adapter.rebuild(None, _app_config())
+        await adapter.rebuild(None, _app_config(config))
         assert adapter.state is ChildState.READY and replacement.start_count == 1
+        assert [chunk async for chunk in adapter.synthesize("next")] == [payload]
+        assert replacement.messages[0][0]["voice_id"] == (
+            "matcha-r1-sid-0" if voice_profile == "r1" else "matcha-zh-en-default-sid-0"
+        )
 
     asyncio.run(run())
 

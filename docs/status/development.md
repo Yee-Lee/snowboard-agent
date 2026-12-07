@@ -1,5 +1,20 @@
 # Current development status
 
+## Beta-ext Voice R1 — B+C 主輪完成，2026-12-07
+
+- **工作包／估點**：基礎整合 5 點，USER 選定 B 清晰度 EQ＋C 降音量增量 2 點。原聲仍為預設；R1 為顯式選用。Deploy 由另一條線處理。
+- **Authority／Test IDs**：[BETA §6.1](../milestones/BETA.md#61-beta-ext-voice-r1)、[Test Spec §5](../test_spec/test_spec_BETA.md#5-beta-ext-voice-r1-增量-test-spec2026-12-07)；`VR1-A-001` 設定／保存、`VR1-A-002` profile／增益／EQ、`VR1-P-001` 原聲回歸、`VR1-P-002` R1 對話／中斷／下一輪、`VR1-P-003` 缺件／原聲復原。
+- **Affected paths**：`src/sbd/core/config/{models,validate}.py`、`src/sbd/action/speak/{__init__,matcha/adapter,matcha/worker}.py`、`config.example.yaml`；設定工具 `scripts/configure-voice-r1.py`，operator 明確啟用的量測工具 `scripts/voice_r1_observe.py`；測試為 `test_config.py`、`test_m4a_tts_001.py`、`test_m4a_tts_002.py`、`test_voice_r1_configure.py`，加直接影響的 cfg／offline／privacy／launcher 回歸。
+- **實作**：R1 使用模型 steps-6、noise0、sid0、speed1、CPU2 threads；增益與峰值限制後套用 90 Hz 高通、400 Hz -2.5 dB、2500 Hz +2 dB，按片段恢復 RMS 並保留 0.95 峰值空間。原聲不套 EQ。播放音量只由既有 `volume_percent=35` 套用一次；設定工具仍保留非 TTS 欄位，35% 為 operator 明確指定的整合設定。保留 venv 的 bin/python 路徑，不 resolve 成系統 interpreter。
+- **待驗內容／Pi**：Base `1ad1570f7435358f2a84c62ba84ff9bb399c0652` 加本工作樹。Pi 為 USER 指定的驗證主機，root `~/voice-r1-core-dev-20261207.jg8YoceR/bc1`，source `repo/`、獨立安裝 `app/`、R1 設定 `r1.local.yaml`。前版 source 與證據保留在上層 root；此版 source 全量複製，runtime／模型 read-only hardlink 沿用，未改舊檔。必要移轉邊界獨立比較 12 個變更檔及 installed source，差異 0；未將該比較放進測項或 startup。
+- **自動結果／命令**：工作站（Python 3.12.3）與 Pi（Python 3.13.5）各 **99 passed**。命令為 `PYTHONPATH=src timeout 300s <python> -m pytest -o addopts= -q tests/test_config.py tests/test_m4a_tts_001.py tests/test_m4a_tts_002.py tests/test_m4a_cfg_001.py tests/test_voice_r1_configure.py tests/test_m4a_off_001.py tests/test_m4a_priv_001.py tests/test_app_launcher.py`；Pi 的 PYTHONPATH 另加 `~/m6-dev-20261101/test-deps`。原始日誌：工作站 `/tmp/voice-r1-bc-workstation-tests.log`、Pi `bc1/pi-tests.log`。整合 EQ 與 USER 選定的 B 波形獨立比較：sample count 相同、最大差異 0 LSB。
+- **USER 實機回報**：前版 R1 有出聲、目前操作正常且視覺可用；比較 A／B／C／D 後 USER 指出原聲也有回音感，B 略好，選定 B+C 納入整合。B+C 主輪 USER 回報「好了，測試完成」，App exit **0**。未將整體回報擴寫為未逐項確認的測試結果；前版未帶 EQ 的 run 不當作 B+C 驗收。
+- **本輪附帶 MQTT 診斷**：USER 說遠端連線時因測試 broker 尚未啟動，出現一次 `MQTT_SEND_NOT_CONNECTED`。補啟 loopback `127.0.0.1:18883` broker 與專案 empty peer 後確認 App 重連；本輪合法命令接收 **1**。這只代表測試命令派發，不是實際遠端服務開通。原始資料 `verification/mqtt-{fixture.log,status.json}`。
+- **B+C 觀察值**：14 次 Speak begin→首個成功 HAL write，等待 **310.929–1026.371 ms**（不是 14 個對話輪）；TTS 單程序 VmHWM **246,736 kB**。TTS READY 的 MemAvailable **2,838,928 kB**，首寫入離散樣本 **2,066,032–2,118,480 kB**，process exit **3,686,208 kB**。本輪 TTS failure／ERROR／CRITICAL count 均 **0**；已使用的已知測試文字在產品日誌命中 **0**，不擴大為所有可能輸入的隱私證明。數字只作觀察，不新增 POC 門檻。
+- **證據定位**：此 root 的 `verification/r1-observations.jsonl`、`r1.application.log`、`r1.stdout.log`、`r1.exit` 及 `developer-result.json`；原始設定與音訊留 Pi 私有目錄，不進 Git。試聽 A–E 保留上層 `quality-01/`，非產品素材。
+- **缺件／剩餘工作**：新版缺 vocoder 測試 exit **2**、錯誤可定位 `action.tts.vocoder_path`、未啟動 logger／硬體；證據 `verification/missing.{local.yaml,stdout.log,exit}`。新版切回原聲設定後，USER 回報「原聲測試沒有什麼問題」，`restore.exit=0`，原聲 TTS failure／ERROR／CRITICAL count 均 0。B+C 主輪的整輪完成回報與此原聲復原結果已交 Tester，正式結論見 Test Spec §5.5；不要求另外逐項口述簽核。
+- **收尾／next owner**：R1 與原聲 App 都正常停止；臨時 broker／peer 已停止，Pi 保持在線。Tester 已記錄 Verify PASS，Designer 已記錄 Beta-ext Voice R1 Accepted。依 USER 指示完成本輪 Git 交付後正常關閉 Pi；產品 current 與 Deploy 設定不在本次變更範圍。
+
 ## BETA — Pi 收音與 OLED 修正，2026-12-06
 
 - **打字機動效修訂**：USER 指定輸入文字先由左向右逐字顯示，完成後整行靠右。估點 2，影響 `src/sbd/core/display/{session,renderer}.py` 與 `tests/milestones/test_m7_display_ux.py`，Test ID `BETA-T-004`。工作站與 Pi 均執行 `PYTHONPATH=src python -m pytest -m 'not rpi' tests/milestones/test_m7_display_ux.py tests/test_m5t_display.py`，各 15 Pass／1 deselected。USER 在 Pi 實際確認打字效果正常。

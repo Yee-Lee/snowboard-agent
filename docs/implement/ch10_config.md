@@ -283,6 +283,7 @@ class CognitionConfig:
 @dataclass(frozen=True, slots=True)
 class TTSConfig:
     driver: Literal["mock", "null", "sherpa_matcha"] = "mock"
+    voice_profile: Literal["baseline", "r1"] = "baseline"
     engine_name: str | None = None
     model_path: Path | None = None
     vocoder_path: Path | None = None
@@ -303,6 +304,12 @@ class ActionConfig:
     rest: ComponentPolicy = ComponentPolicy(True, True)
     tts: TTSConfig = TTSConfig()
 ```
+
+**Beta-ext Voice R1 增量（2026-12-07）**：`voice_profile` 省略時沿用原聲；
+`r1` 僅供 `sherpa_matcha`，選用值、必要資產、缺件失敗與復原契約以
+[`BETA §6.1.2`](../milestones/BETA.md#612-選用與復原契約) 為準。R1 使用明確路徑及
+`artifact_lock_path: null`，不進入原聲的 artifact lock 分支。原聲既有設定仍須可直接載入，
+mock／null 不得藉 `r1` 載入真實模型。此增量不新增任意 noise／gain 調參欄位。
 
 Reasoner固定required，不提供required override。Real driver四個paths都是absolute file，`profile_id`
 必須是`core-m4b-cognition-001`。Product profile逐欄固定model/runtime/ABI、V2D2 prompt與constrained-JSON

@@ -128,9 +128,11 @@ def test_m4a_tts_001_product_entry_sets_native_thread_policy_before_imports() ->
     assert completed.stdout.strip() == "1"
 
 
+@pytest.mark.parametrize("voice_profile", ["baseline", "r1"])
 def test_m4a_tts_001_actual_worker_builds_fixed_cpu_profile(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    voice_profile: str,
 ) -> None:
     captured = {}
 
@@ -161,16 +163,21 @@ def test_m4a_tts_001_actual_worker_builds_fixed_cpu_profile(
     )
     monkeypatch.setattr(matcha_worker, "require_runtime_identity", lambda: None)
     monkeypatch.setitem(sys.modules, "sherpa_onnx", fake)
-    matcha_worker.load_tts(tmp_path / "model", tmp_path / "vocoder.onnx")
+    matcha_worker.load_tts(tmp_path / "model", tmp_path / "vocoder.onnx", voice_profile=voice_profile)
     assert captured["model"]["provider"] == "cpu"
     assert captured["model"]["num_threads"] == 2
     assert captured["tts"]["max_num_sentences"] == 1
+    if voice_profile == "r1":
+        assert captured["tts"]["silence_scale"] == 0.2
     assert captured["matcha"] == {
-        "acoustic_model": str(tmp_path / "model" / "model-steps-3.onnx"),
+        "acoustic_model": str(tmp_path / "model" / (
+            "model-steps-6.onnx" if voice_profile == "r1" else "model-steps-3.onnx"
+        )),
         "vocoder": str(tmp_path / "vocoder.onnx"),
         "lexicon": str(tmp_path / "model" / "lexicon.txt"),
         "tokens": str(tmp_path / "model" / "tokens.txt"),
         "data_dir": str(tmp_path / "model" / "espeak-ng-data"),
+        **({"noise_scale": 0.0, "length_scale": 1.0} if voice_profile == "r1" else {}),
     }
 
 
@@ -200,3 +207,71 @@ def test_m4a_tts_001_rejects_malformed_pcm_header_before_yield(mutate) -> None:
         assert child.force_count == 1
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("samples", "expected"), [
+    ([0.0, 0.0], [0, 0]),
+    ([-0.1, 0.0, 0.15], [-7954, 0, 11931]),
+    ([-0.8, 0.0, 0.5], [-31129, 0, 19455]),
+])
+def test_vr1_a_002_actual_synthesis_has_one_sentence_gain_and_peak_headroom(samples, expected, monkeypatch):
+    calls = []
+    eq_inputs = []
+
+    def observe_gain(pcm):
+        eq_inputs.append(pcm)
+        return pcm
+
+    monkeypatch.setattr(matcha_worker, "r1_clarity_pcm", observe_gain)
+
+    class Engine:
+        def generate(self, text, *, sid, speed):
+            calls.append((sid, speed))
+            return SimpleNamespace(sample_rate=16000, samples=samples)
+
+    payload, _ = matcha_worker.synthesize(Engine(), "private", voice_profile="r1")
+    actual = struct.unpack(f"<{len(samples)}h", payload)
+    assert calls == [(0, 1.0)]
+    assert eq_inputs == [payload]
+    assert all(abs(value - reference) <= 1 for value, reference in zip(actual, expected))
+    assert max(abs(value) for value in actual) <= 31130
+
+
+def test_vr1_a_002_nonfinite_samples_cannot_become_playable_pcm():
+    class Engine:
+        def generate(self, *args, **kwargs):
+            return SimpleNamespace(sample_rate=16000, samples=[0.1, float("nan")])
+
+    with pytest.raises(RuntimeError, match="INVALID_PCM"):
+        matcha_worker.synthesize(Engine(), "private", voice_profile="r1")
+
+
+def test_vr1_a_002_clarity_is_applied_in_worker_without_changing_rms_or_format():
+    import math
+    count = 16000
+    samples = [sum(0.02 * math.sin(2 * math.pi * frequency * i / 16000)
+                   for frequency in (20, 400, 2500)) for i in range(count)]
+
+    class Engine:
+        def generate(self, *args, **kwargs):
+            return SimpleNamespace(sample_rate=16000, samples=samples)
+
+    pcm, _ = matcha_worker.synthesize(Engine(), "private", voice_profile="r1")
+    output = [v / 32768 for v in struct.unpack(f"<{count}h", pcm)]
+
+    def level(values, frequency):
+        # Ignore filter startup; compare spectral projections, not DSP coefficients.
+        return abs(sum(value * complex(math.cos(2 * math.pi * frequency * i / 16000),
+                                       math.sin(2 * math.pi * frequency * i / 16000))
+                       for i, value in enumerate(values) if i >= 1024))
+
+    assert level(output, 2500) / level(output, 400) > 1.4
+    assert level(output, 20) / level(output, 2500) < 0.1
+    expected_rms = math.sqrt(sum(v * v for v in samples) / count) * 10 ** (7.7033 / 20)
+    actual_rms = math.sqrt(sum(v * v for v in output) / count)
+    assert actual_rms == pytest.approx(expected_rms, rel=0.005)
+    assert max(abs(v) for v in output) <= 0.95 + 1 / 32768
+    assert matcha_worker.r1_clarity_pcm(bytes(640)) == bytes(640)
+    loud = struct.pack("<5h", 31129, -31129, 31129, -31129, 31129)
+    limited = struct.unpack("<5h", matcha_worker.r1_clarity_pcm(loud))
+    assert max(abs(value) for value in limited) <= 31130
