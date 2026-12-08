@@ -8,6 +8,7 @@ import concurrent.futures
 import hashlib
 import importlib.metadata
 import json
+import math
 import os
 import select
 import struct
@@ -99,7 +100,7 @@ def read_control() -> dict[str, Any] | None:
     return value
 
 
-def load_tts(model_dir: Path, vocoder: Path):
+def load_tts(model_dir: Path, vocoder: Path, *, voice_profile: str = "baseline"):
     require_runtime_identity()
     import sherpa_onnx
 
@@ -107,30 +108,86 @@ def load_tts(model_dir: Path, vocoder: Path):
     config = sherpa_onnx.OfflineTtsConfig(
         model=sherpa_onnx.OfflineTtsModelConfig(
             matcha=sherpa_onnx.OfflineTtsMatchaModelConfig(
-                acoustic_model=str(model_dir / "model-steps-3.onnx"),
+                acoustic_model=str(model_dir / ("model-steps-6.onnx" if voice_profile == "r1" else "model-steps-3.onnx")),
                 vocoder=str(vocoder),
                 lexicon=str(model_dir / "lexicon.txt"),
                 tokens=str(model_dir / "tokens.txt"),
                 data_dir=str(model_dir / "espeak-ng-data"),
+                **({"noise_scale": 0.0, "length_scale": 1.0} if voice_profile == "r1" else {}),
             ),
             provider="cpu",
             num_threads=2,
         ),
         rule_fsts=rule_fsts,
         max_num_sentences=1,
+        **({"silence_scale": 0.2} if voice_profile == "r1" else {}),
     )
     if not config.validate():
         raise RuntimeError("MATCHA_CONFIG")
     return sherpa_onnx.OfflineTts(config)
 
 
-def synthesize(engine, text: str) -> tuple[bytes, float]:
+def _biquad(samples: list[float], b: tuple[float, float, float],
+            a: tuple[float, float, float]) -> list[float]:
+    """One fresh filter per synthesized fragment; no cross-turn DSP state."""
+    b0, b1, b2 = (value / a[0] for value in b)
+    a1, a2 = a[1] / a[0], a[2] / a[0]
+    z1 = z2 = 0.0
+    result = []
+    for sample in samples:
+        value = b0 * sample + z1
+        z1 = b1 * sample - a1 * value + z2
+        z2 = b2 * sample - a2 * value
+        result.append(value)
+    return result
+
+
+def r1_clarity_pcm(pcm: bytes) -> bytes:
+    """USER-selected B EQ; playback volume is applied separately by AudioOutput."""
+    samples = [value / 32768 for value in struct.unpack(f"<{len(pcm) // 2}h", pcm)]
+    energy = sum(value * value for value in samples)
+    if not energy:
+        return pcm
+    omega = 2 * math.pi * 90 / 16000
+    cosine = math.cos(omega)
+    alpha = math.sin(omega) / (2 * 0.7071)
+    filtered = _biquad(samples, ((1 + cosine) / 2, -(1 + cosine), (1 + cosine) / 2),
+                       (1 + alpha, -2 * cosine, 1 - alpha))
+    for frequency, gain_db in ((400, -2.5), (2500, 2.0)):
+        amplitude = 10 ** (gain_db / 40)
+        omega = 2 * math.pi * frequency / 16000
+        alpha = math.sin(omega) / (2 * 0.8)
+        cosine = math.cos(omega)
+        filtered = _biquad(filtered,
+            (1 + alpha * amplitude, -2 * cosine, 1 - alpha * amplitude),
+            (1 + alpha / amplitude, -2 * cosine, 1 - alpha / amplitude))
+    filtered_energy = sum(value * value for value in filtered)
+    if filtered_energy <= 1e-24:
+        return bytes(len(pcm))
+    gain = min(math.sqrt(energy / filtered_energy),
+               0.95 / max(abs(value) for value in filtered))
+    return struct.pack(f"<{len(filtered)}h", *(round(value * gain * 32768) for value in filtered))
+
+
+def synthesize(engine, text: str, *, voice_profile: str = "baseline") -> tuple[bytes, float]:
     started = time.monotonic()
     audio = engine.generate(text, sid=0, speed=1.0)
     latency_ms = (time.monotonic() - started) * 1000
     if audio.sample_rate != 16000 or not len(audio.samples):
         raise RuntimeError("INVALID_PCM")
-    pcm = float_samples_to_s16le(audio.samples)
+    samples = audio.samples
+    if voice_profile == "r1":
+        samples = [float(value) for value in samples]
+        if not all(math.isfinite(value) for value in samples):
+            raise RuntimeError("INVALID_PCM")
+        peak = max(abs(value) for value in samples)
+        gain = 10 ** (7.7033 / 20)
+        if peak:
+            gain = min(gain, 0.95 / peak)
+        samples = (value * gain for value in samples)
+    pcm = float_samples_to_s16le(samples)
+    if voice_profile == "r1":
+        pcm = r1_clarity_pcm(pcm)
     if not pcm or len(pcm) > MAX_PCM_BYTES or len(pcm) % 2:
         raise RuntimeError("INVALID_PCM")
     return pcm, latency_ms
@@ -140,8 +197,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-dir", type=Path, required=True)
     parser.add_argument("--vocoder", type=Path, required=True)
-    parser.add_argument("--runtime-lock", type=Path, required=True)
-    parser.add_argument("--profile-sha256", required=True)
+    parser.add_argument("--runtime-lock", type=Path)
+    parser.add_argument("--profile-sha256")
+    parser.add_argument("--voice-profile", choices=("baseline", "r1"), default="baseline")
     parser.add_argument("--work-dir", type=Path, required=True)
     return parser.parse_args()
 
@@ -150,16 +208,24 @@ def main() -> int:
     args = parse_args()
     if os.getpid() != os.getpgrp() or args.work_dir.resolve() != Path.cwd().resolve():
         raise RuntimeError("PROCESS_OWNERSHIP")
-    for name in ("model-steps-3.onnx", "lexicon.txt", "tokens.txt", "espeak-ng-data"):
+    acoustic_name = "model-steps-6.onnx" if args.voice_profile == "r1" else "model-steps-3.onnx"
+    for name in (acoustic_name, "lexicon.txt", "tokens.txt", "espeak-ng-data"):
         if not (args.model_dir / name).exists():
             raise RuntimeError("MODEL_CLOSURE")
-    engine = load_tts(args.model_dir, args.vocoder)
-    emit({
-        "protocol": 1, "event": "READY", "pid": os.getpid(), "pgid": os.getpgrp(),
-        "runtime_lock_sha256": sha256_file(args.runtime_lock),
-        "acoustic_model_sha256": sha256_file(args.model_dir / "model-steps-3.onnx"),
-        "vocoder_sha256": sha256_file(args.vocoder), "profile_sha256": args.profile_sha256,
-    })
+    if args.voice_profile == "baseline" and (args.runtime_lock is None or args.profile_sha256 is None):
+        raise RuntimeError("BASELINE_RUNTIME_PROFILE_REQUIRED")
+    engine = load_tts(args.model_dir, args.vocoder, voice_profile=args.voice_profile)
+    if args.voice_profile == "r1":
+        # Real runtime load and PCM format are checked; no content digests at R1 startup.
+        emit({"protocol": 1, "event": "READY", "pid": os.getpid(), "pgid": os.getpgrp()})
+    else:
+        emit({
+            "protocol": 1, "event": "READY", "pid": os.getpid(), "pgid": os.getpgrp(),
+            "runtime_lock_sha256": sha256_file(args.runtime_lock),
+            "acoustic_model_sha256": sha256_file(args.model_dir / "model-steps-3.onnx"),
+            "vocoder_sha256": sha256_file(args.vocoder), "profile_sha256": args.profile_sha256,
+        })
+    voice_id = "matcha-r1-sid-0" if args.voice_profile == "r1" else VOICE_ID
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="matcha")
     future: concurrent.futures.Future[tuple[bytes, float]] | None = None
     active_id: int | None = None
@@ -211,13 +277,13 @@ def main() -> int:
                     emit({"protocol": 1, "event": "BUSY", "request_id": request_id})
                     continue
                 text = command["text"]
-                if type(text) is not str or not text or "\x00" in text or command["voice_id"] != VOICE_ID:
+                if type(text) is not str or not text or "\x00" in text or command["voice_id"] != voice_id:
                     emit({"protocol": 1, "event": "ERROR", "request_id": request_id, "code": "INVALID_TEXT"})
                     last_id = request_id
                     continue
                 last_id = request_id
                 active_id = request_id
-                future = executor.submit(synthesize, engine, text)
+                future = executor.submit(synthesize, engine, text, voice_profile=args.voice_profile)
                 continue
             if op == "CANCEL":
                 if set(command) != {"protocol", "op", "request_id"} or future is None or command["request_id"] != active_id:

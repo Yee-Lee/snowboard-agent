@@ -6,6 +6,72 @@ class ConfigTypeError(ConfigError): ...
 class ConfigValueError(ConfigError): ...
 class MissingSecretError(ConfigError): ...
 
+
+def _validate_mqtt(config: 'AppConfig') -> None:
+    import ipaddress
+    import math
+    import re
+
+    external = config.external_message
+    if type(external.buffer_max) is not int or external.buffer_max < 1:
+        raise ConfigValueError("external_message.buffer_max must be positive")
+    if external.overflow_policy not in {"drop_oldest", "drop_newest", "reject"}:
+        raise ConfigValueError("external_message.overflow_policy invalid")
+    mqtt = config.adaptors.mqtt
+    if mqtt.provider not in {"local_test", "external"}:
+        raise ConfigValueError("adaptors.mqtt.provider invalid")
+    if type(mqtt.host) is not str or not mqtt.host.strip():
+        raise ConfigValueError("adaptors.mqtt.host invalid")
+    if type(mqtt.port) is not int or not 1 <= mqtt.port <= 65535:
+        raise ConfigValueError("adaptors.mqtt.port invalid")
+    namespace = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}\Z")
+    identifier = re.compile(r"[A-Za-z0-9._:-]{1,64}\Z")
+    for field in ("topic_prefix", "device_id"):
+        if type(getattr(mqtt, field)) is not str or not namespace.fullmatch(getattr(mqtt, field)):
+            raise ConfigValueError(f"adaptors.mqtt.{field} invalid")
+    if type(mqtt.client_id) is not str or not identifier.fullmatch(mqtt.client_id):
+        raise ConfigValueError("adaptors.mqtt.client_id invalid")
+    for field, expected in (
+        ("command_topic_suffix", "commands/remote-connection"),
+        ("result_topic_suffix", "results/remote-connection"),
+        ("notification_topic_suffix", "notifications"),
+    ):
+        if getattr(mqtt, field) != expected:
+            raise ConfigValueError(f"adaptors.mqtt.{field} is fixed by wire v1")
+    if type(mqtt.qos) is not int or mqtt.qos != 1:
+        raise ConfigValueError("adaptors.mqtt.qos must be 1")
+    if (type(mqtt.send_timeout_seconds) not in (int, float) or
+            not math.isfinite(mqtt.send_timeout_seconds) or mqtt.send_timeout_seconds <= 0):
+        raise ConfigValueError("adaptors.mqtt.send_timeout_seconds invalid")
+    if type(mqtt.keepalive_seconds) is not int or not 5 <= mqtt.keepalive_seconds <= 600:
+        raise ConfigValueError("adaptors.mqtt.keepalive_seconds invalid")
+    if type(mqtt.tls_enabled) is not bool or type(mqtt.verify_server) is not bool:
+        raise ConfigValueError("adaptors.mqtt TLS policy invalid")
+    if not mqtt.tls_enabled and mqtt.ca_path is not None:
+        raise ConfigValueError("adaptors.mqtt.ca_path requires TLS")
+    if mqtt.policy.enabled and (
+        config.cognition.llm.profile_id != "core-m5-tool-001" or
+        not config.perception.read.enabled or
+        not config.input_sources.external_message.policy.enabled or
+        "mqtt" not in external.allowed_channels
+    ):
+        raise ConfigValueError("M5 MQTT capability combination is invalid")
+    if mqtt.provider == "external" and mqtt.policy.enabled:
+        try:
+            loopback = mqtt.host.lower() == "localhost" or ipaddress.ip_address(mqtt.host).is_loopback
+        except ValueError:
+            loopback = mqtt.host.lower() == "localhost"
+        if loopback or not mqtt.tls_enabled or not mqtt.verify_server:
+            raise ConfigValueError("external MQTT requires remote verified TLS")
+        if mqtt.ca_path is None or not mqtt.ca_path.is_file():
+            raise ConfigValueError("external MQTT requires an existing CA file")
+        if type(mqtt.username) is not str or not mqtt.username.strip():
+            raise ConfigValueError("external MQTT requires username")
+        if mqtt.password is None:
+            raise MissingSecretError("external MQTT requires SBD_MQTT_PASSWORD")
+        if not mqtt.password.reveal():
+            raise ConfigValueError("external MQTT password must be non-empty")
+
 def validate_config(config: 'AppConfig'):
     # required=True + enabled=False => ConfigValueError
     def check_policy(p, path):
@@ -22,6 +88,8 @@ def validate_config(config: 'AppConfig'):
     check_policy(config.input_sources.voice_wake.policy, "input_sources.voice_wake.policy")
     check_policy(config.input_sources.external_message.policy, "input_sources.external_message.policy")
     check_policy(config.adaptors.mqtt.policy, "adaptors.mqtt.policy")
+
+    _validate_mqtt(config)
 
     # default_perceptions non-empty tuple of valid kinds
     if not config.perception.default_perceptions:
@@ -60,6 +128,8 @@ def validate_config(config: 'AppConfig'):
         ("action.tts.child_ready_timeout_seconds", config.action.tts.child_ready_timeout_seconds),
         ("action.tts.child_terminate_timeout_seconds", config.action.tts.child_terminate_timeout_seconds),
         ("action.tts.child_kill_wait_timeout_seconds", config.action.tts.child_kill_wait_timeout_seconds),
+        ("perception.look.adapter.child_terminate_timeout_seconds", config.perception.look.adapter.child_terminate_timeout_seconds),
+        ("perception.look.adapter.child_kill_wait_timeout_seconds", config.perception.look.adapter.child_kill_wait_timeout_seconds),
     ):
         check_timeout(value, name)
 
@@ -191,8 +261,25 @@ def validate_config(config: 'AppConfig'):
     if config.log.rotate_max_bytes > 0 and config.log.rotate_backup_count <= 0:
         raise ConfigValueError("log.rotate_backup_count must be > 0 if rotate_max_bytes > 0")
 
-    # Real drivers require valid paths
-    check_model_path(config.perception.look.adapter.driver, config.perception.look.adapter.model_path, "perception.look.adapter.model_path")
+    # Real drivers require valid paths and the fixed M6 camera/runtime contract.
+    vision = config.perception.look.adapter
+    if vision.driver == "mock":
+        if vision.model_path is not None or vision.runtime_python is not None:
+            raise ConfigValueError("perception.look.adapter mock cannot contain real-only fields")
+    elif vision.driver == "yolo26s":
+        _required_absolute_path(vision.model_path, "perception.look.adapter.model_path")
+        _required_absolute_path(vision.runtime_python, "perception.look.adapter.runtime_python")
+        camera = config.core.camera
+        if (camera.driver != "picamera2" or camera.format != "JPEG"
+                or camera.width != 1640 or camera.height != 1232 or camera.quality != 90):
+            raise ConfigValueError("M6 Vision requires PiCamera JPEG 1640x1232 quality 90")
+        if config.perception.timeout_seconds.look != 5.0:
+            raise ConfigValueError("M6 Vision requires perception.timeout_seconds.look == 5.0")
+        if config.resource.startup_timeout_seconds.by_kind.get(
+                "backend.perception.look.vision") != 30.0:
+            raise ConfigValueError("M6 Vision requires a 30s startup timeout")
+    else:
+        raise ConfigValueError("perception.look.adapter.driver is unsupported")
     _validate_m4b_llm(config)
     _validate_m4a_asr(config.perception.listen.adapter)
     _validate_m4a_tts(config.action.tts)
@@ -297,23 +384,40 @@ def _validate_m4b_llm(config) -> None:
         if any(value is not None for value in real_fields):
             raise ConfigValueError(f"{path} mock cannot contain real-only fields")
     elif llm.driver == "litert_lm":
-        for field in (
-            "runtime_python", "model_path", "product_profile_path",
-            "artifact_lock_path",
-        ):
+        m5 = llm.profile_id == "core-m5-tool-001"
+        for field in (("runtime_python", "model_path", "product_profile_path") if m5 else
+                      ("runtime_python", "model_path", "product_profile_path", "artifact_lock_path")):
             _required_absolute_path(getattr(llm, field), f"{path}.{field}")
-        if llm.profile_id != "core-m4b-cognition-001":
-            raise ConfigValueError(
-                f"{path}.profile_id must be 'core-m4b-cognition-001'"
-            )
-        if (config.perception.read.enabled or config.perception.look.enabled or
-                config.action.tool.enabled or config.input_sources.external_message.policy.enabled):
-            raise ConfigValueError("real M4B requires listen-only capabilities")
-        from sbd.cognition.litert_lm.lock import LLMLockError, load_product_profile
-        try:
-            load_product_profile(llm.product_profile_path)
-        except LLMLockError:
-            raise ConfigValueError("cognition.llm.product_profile_path invalid profile") from None
+        if m5:
+            if (llm.artifact_lock_path is not None or
+                    not config.perception.listen.enabled or not config.perception.look.enabled or
+                    not config.action.speak.enabled or not config.action.tool.enabled or
+                    config.perception.read.enabled != config.adaptors.mqtt.policy.enabled or
+                    config.input_sources.external_message.policy.enabled != config.adaptors.mqtt.policy.enabled or
+                    config.input_sources.voice_wake.policy.enabled or
+                    config.core.audio.driver != "alsa" or
+                    config.perception.listen.adapter.driver != "whispercpp" or
+                    config.action.tts.driver != "sherpa_matcha" or
+                    ((config.core.camera.driver, config.perception.look.adapter.driver)
+                     not in {("mock", "mock"), ("picamera2", "yolo26s")})):
+                raise ConfigValueError("M5.tool capability combination is invalid")
+            from sbd.cognition.litert_lm.m5_profile import M5ProfileError, load_m5_profile
+            try:
+                load_m5_profile(llm.product_profile_path)
+            except M5ProfileError:
+                raise ConfigValueError("cognition.llm.product_profile_path invalid M5 profile") from None
+        elif llm.profile_id == "core-m4b-cognition-001":
+            if (config.perception.read.enabled or config.perception.look.enabled or
+                    config.action.tool.enabled or config.input_sources.external_message.policy.enabled or
+                    config.adaptors.mqtt.policy.enabled):
+                raise ConfigValueError("real M4B requires listen-only capabilities")
+            from sbd.cognition.litert_lm.lock import LLMLockError, load_product_profile
+            try:
+                load_product_profile(llm.product_profile_path)
+            except LLMLockError:
+                raise ConfigValueError("cognition.llm.product_profile_path invalid profile") from None
+        else:
+            raise ConfigValueError(f"{path}.profile_id unsupported")
     else:
         raise ConfigValueError(f"{path}.driver is unsupported: {llm.driver}")
 
@@ -343,6 +447,10 @@ def _validate_m4b_llm(config) -> None:
 
 def _validate_m4a_tts(tts) -> None:
     path = "action.tts"
+    if tts.voice_profile not in {"baseline", "r1"}:
+        raise ConfigValueError(f"{path}.voice_profile is unsupported")
+    if tts.driver in {"mock", "null"} and tts.voice_profile != "baseline":
+        raise ConfigValueError(f"{path}.voice_profile requires real TTS")
     real_fields = (
         tts.engine_name, tts.model_path, tts.vocoder_path, tts.runtime_python,
         tts.artifact_lock_path, tts.voice_id, tts.native_sample_rate,
@@ -356,7 +464,7 @@ def _validate_m4a_tts(tts) -> None:
         raise ConfigValueError(f"{path}.driver is unsupported: {tts.driver}")
     exact = {
         "engine_name": "sherpa-onnx-1.13.5-matcha",
-        "voice_id": "matcha-zh-en-default-sid-0",
+        "voice_id": "matcha-r1-sid-0" if tts.voice_profile == "r1" else "matcha-zh-en-default-sid-0",
         "native_sample_rate": 16000,
         "native_channels": 1,
         "native_sample_format": "s16_le",
@@ -365,7 +473,12 @@ def _validate_m4a_tts(tts) -> None:
         if getattr(tts, field) != expected:
             raise ConfigValueError(f"{path}.{field} must be {expected!r}")
     _required_absolute_path(tts.model_path, f"{path}.model_path", directory=True)
-    for field in ("vocoder_path", "runtime_python", "artifact_lock_path"):
+    fields = ("vocoder_path", "runtime_python")
+    if tts.voice_profile == "baseline":
+        fields += ("artifact_lock_path",)
+    elif tts.artifact_lock_path is not None:
+        raise ConfigValueError(f"{path}.artifact_lock_path must be null for the R1 profile")
+    for field in fields:
         _required_absolute_path(getattr(tts, field), f"{path}.{field}")
 
 

@@ -334,18 +334,23 @@ def test_m4_err_pu_009_private_sentinels_rejected(sentinel: str, caplog) -> None
         )
 
     async def run() -> tuple[ErrorOccurred, DisplayHint]:
+        from types import SimpleNamespace
+        from sbd.core.display.session import SessionDisplay
+        from sbd.core.state_manager.manager import DisplayProjection
+
         class Arbiter:
             def __init__(self) -> None:
                 self.hints: list[DisplayHint] = []
 
-            def write_status_slot(self, slot, hint) -> None:
-                if slot == "error":
-                    self.hints.append(hint)
+            def write_normal(self, *, state_hint, main_hint) -> None:
+                if main_hint is not None and main_hint.template == "main.error":
+                    self.hints.append(main_hint)
 
         bus = EventBus()
         observer = error_observer.ErrorLoggingObserver(bus)
         arbiter = Arbiter()
-        display = status_bar.StatusBar(arbiter, bus)
+        display = SessionDisplay(arbiter, bus, SimpleNamespace())
+        display.set_capabilities({"tool": False, "listen": True, "speak": True, "look": False})
         await observer.start()
         await display.start()
         fault = _fault(BackendDisposition.REUSABLE)
@@ -354,6 +359,7 @@ def test_m4_err_pu_009_private_sentinels_rejected(sentinel: str, caplog) -> None
         except ComponentSystemFault as raised:
             event = raised.to_event()
         await bus.publish(event)
+        display.on_projection(DisplayProjection("error", "ERROR", "ERROR", "s1", 1, error_code=event.code))
         await display.stop()
         await observer.stop()
         return event, arbiter.hints[-1]

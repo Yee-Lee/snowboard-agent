@@ -1,0 +1,6 @@
+# SI-05 Look: eye with one-pixel left/right pupil motion
+Target: 12x12 StatusBar icon at (4,4). Five white/transparent frames, 1260 ms cycle.
+Motion: center -> one pixel left -> center -> one pixel right -> center. Eye outline stays fixed.
+Durations (ms): 260, 220, 260, 220, 300. Repeat only while look is active.
+Stop immediately when look ends, on accepted interrupt, fullscreen cover or Display stop.
+Fallback: status_look.png. Only the 12x12 icon region changes.

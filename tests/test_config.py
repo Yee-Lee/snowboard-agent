@@ -169,3 +169,87 @@ def test_m1_cfg_002_cross_field_and_real_model_validation(
     config_path.write_text(yaml_text)
     with pytest.raises(ConfigValueError, match=path):
         load_config(local_path=config_path, environ={})
+
+
+def _vr1_document(tmp_path, *, profile="r1"):
+    """Real loader inputs; these files are path fixtures, never native models."""
+    import sys
+    model = tmp_path / "model"
+    model.mkdir(exist_ok=True)
+    for name in ("model-steps-3.onnx", "model-steps-6.onnx", "lexicon.txt", "tokens.txt",
+                 "phone-zh.fst", "date-zh.fst", "number-zh.fst"):
+        (model / name).write_bytes(b"fixture")
+    (model / "espeak-ng-data").mkdir(exist_ok=True)
+    vocoder = tmp_path / "vocos-16khz-univ.onnx"
+    vocoder.write_bytes(b"fixture")
+    lock = tmp_path / "audio-artifacts.json"
+    lock.write_text("{}")
+    return {"action": {"tts": {
+        "driver": "sherpa_matcha", "voice_profile": profile,
+        "engine_name": "sherpa-onnx-1.13.5-matcha",
+        "voice_id": "matcha-r1-sid-0" if profile == "r1" else "matcha-zh-en-default-sid-0",
+        "model_path": str(model), "vocoder_path": str(vocoder),
+        "runtime_python": sys.executable,
+        "artifact_lock_path": None if profile == "r1" else str(lock),
+        "native_sample_rate": 16000, "native_channels": 1, "native_sample_format": "s16_le",
+    }}}
+
+
+def _vr1_load(tmp_path, document):
+    import yaml
+    path = tmp_path / "voice.yaml"
+    path.write_text(yaml.safe_dump(document))
+    return load_config(local_path=path, dotenv_path=tmp_path / "absent.env", environ={})
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_vr1_a_001_old_config_keeps_baseline_despite_r1_assets(tmp_path, explicit):
+    document = _vr1_document(tmp_path, profile="baseline")
+    if not explicit:
+        document["action"]["tts"].pop("voice_profile")
+    config = _vr1_load(tmp_path, document)
+    assert config.action.tts.voice_profile == "baseline"
+    assert config.action.tts.voice_id == "matcha-zh-en-default-sid-0"
+
+
+@pytest.mark.parametrize(("profile", "voice", "driver", "field"), [
+    ("unknown", "matcha-r1-sid-0", "sherpa_matcha", "voice_profile"),
+    ("baseline", "matcha-r1-sid-0", "sherpa_matcha", "voice_id"),
+    ("r1", "matcha-zh-en-default-sid-0", "sherpa_matcha", "voice_id"),
+    ("r1", "matcha-r1-sid-0", "mock", "voice_profile"),
+    ("r1", "matcha-r1-sid-0", "null", "voice_profile"),
+])
+def test_vr1_a_001_rejects_wrong_voice_selection(tmp_path, profile, voice, driver, field):
+    document = _vr1_document(tmp_path)
+    document["action"]["tts"].update(voice_profile=profile, voice_id=voice, driver=driver)
+    with pytest.raises(ConfigValueError, match=field):
+        _vr1_load(tmp_path, document)
+
+
+def test_vr1_a_001_factory_routes_r1_without_original_lock(tmp_path, monkeypatch):
+    from sbd.action.speak import make_tts_adapter
+    import sbd.action.speak.matcha.adapter as adapter_module
+    from sbd.adaptor.audio_lock import AudioArtifactLock
+    captured = {}
+
+    def no_baseline_lock(*args):
+        pytest.fail("R1 tried to load the original artifact lock")
+
+    def process(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(AudioArtifactLock, "load", no_baseline_lock)
+    monkeypatch.setattr(adapter_module, "FramedProcess", process)
+    config = _vr1_load(tmp_path, _vr1_document(tmp_path))
+    adapter = make_tts_adapter(config.action.tts)
+    argv = captured["argv_builder"](tmp_path)
+    assert argv[argv.index("--voice-profile") + 1] == "r1"
+    assert argv[argv.index("--model-dir") + 1] == str(config.action.tts.model_path)
+    assert "--runtime-lock" not in argv
+    assert "--profile-sha256" not in argv
+    assert adapter.backend_identity()["voice_profile"] == "r1"
+
+    (config.action.tts.model_path / "model-steps-6.onnx").unlink()
+    with pytest.raises(ConfigValueError, match="R1_ASSET_MISSING"):
+        make_tts_adapter(config.action.tts)

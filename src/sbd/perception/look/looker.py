@@ -9,7 +9,7 @@ from sbd.core.camera.base import Camera
 from sbd.core.event_bus import EventBus
 from sbd.core.events import ErrorOccurred, PerceptionResult
 from sbd.core.faults import BackendDisposition, ComponentSystemFault
-from sbd.core.lifecycle import ForceAbortReport
+from sbd.core.lifecycle import ForceAbortReport, TerminationProofError
 from sbd.core.worker_runtime import WorkerRuntime
 from sbd.perception.look.vision import VisionAdapter
 
@@ -22,11 +22,11 @@ class Look(WorkerRuntime):
         self._bus = bus
 
     async def start(self) -> None:
-        await self._vision.start()
+        # Resource Manager starts the Vision backend before this worker.
+        pass
 
     async def stop(self) -> None:
         await self.abort()
-        await self._vision.stop()
 
     async def perceive(
         self,
@@ -37,8 +37,32 @@ class Look(WorkerRuntime):
     ) -> None:
         async def body() -> None:
             async def capture_and_describe():
-                image = await self._camera.capture()
-                return await self._vision.describe(image)
+                try:
+                    image = await self._camera.capture()
+                except AdapterError:
+                    raise
+                except Exception as exc:
+                    raise ComponentSystemFault.create(
+                        where="perception.look", code="LOOK_UNEXPECTED",
+                        backend=BackendDisposition.UNPROVEN,
+                        recovery_keys=("core.camera",),
+                    ) from exc
+                try:
+                    return await self._vision.describe(image)
+                except (AdapterError, asyncio.CancelledError):
+                    raise
+                except TerminationProofError as exc:
+                    raise ComponentSystemFault.create(
+                        where="perception.look", code="VISION_CLEANUP_UNPROVEN",
+                        backend=BackendDisposition.UNPROVEN,
+                        recovery_keys=("backend.perception.look.vision",),
+                    ) from exc
+                except Exception as exc:
+                    raise ComponentSystemFault.create(
+                        where="perception.look", code="VISION_BACKEND_FAILED",
+                        backend=BackendDisposition.REBUILD_REQUIRED,
+                        recovery_keys=("backend.perception.look.vision",),
+                    ) from exc
 
             try:
                 async with asyncio.timeout(timeout_seconds):
@@ -54,7 +78,16 @@ class Look(WorkerRuntime):
                     correlation_id,
                 )
             except TimeoutError:
-                await self._vision.abort()
+                try:
+                    await self._vision.abort()
+                except TerminationProofError as exc:
+                    fault = ComponentSystemFault.create(
+                        where="perception.look", code="VISION_CLEANUP_UNPROVEN",
+                        backend=BackendDisposition.UNPROVEN,
+                        recovery_keys=("backend.perception.look.vision",),
+                    )
+                    await self._bus.publish(fault.to_event())
+                    raise fault from exc
                 result = PerceptionResult(
                     "look", "timeout", None, {},
                     session_id, turn_id, correlation_id,
@@ -66,12 +99,15 @@ class Look(WorkerRuntime):
                 )
             except asyncio.CancelledError:
                 raise
+            except ComponentSystemFault as fault:
+                await self._bus.publish(fault.to_event())
+                raise
             except Exception as exc:
                 fault = ComponentSystemFault.create(
                     where="perception.look",
                     code="LOOK_UNEXPECTED",
                     backend=BackendDisposition.UNPROVEN,
-                    recovery_keys=("core.camera",),
+                    recovery_keys=("core.camera", "backend.perception.look.vision"),
                 )
                 await self._bus.publish(fault.to_event())
                 raise fault from exc

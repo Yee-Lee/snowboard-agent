@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+import logging
+from time import monotonic_ns
 import pytest
 from types import MappingProxyType
 from typing import Any
@@ -139,6 +141,37 @@ def test_rm_002_producer_is_late_filled_before_arm() -> None:
         ]
 
     asyncio.run(run())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("arm_fails", [False, True])
+async def test_beta_t003_button_timing_requires_successful_arm(arm_fails, caplog):
+    class Button(DummyResource):
+        async def arm(self):
+            if arm_fails:
+                raise RuntimeError("button arm failed")
+            self.armed_ns = monotonic_ns()
+
+    rm = ResourceManager(DEFAULT_CONFIG, EventBus())
+    register_default_listen(rm)
+    button = Button("input.button")
+    rm.register(ResourceSpec(key="input.button", phase=StartPhase.INPUT_PRODUCER,
+                             factory=lambda resolver: button))
+
+    with caplog.at_level(logging.INFO):
+        if arm_fails:
+            with pytest.raises(StartupError, match="button arm failed"):
+                await rm.start()
+        else:
+            await rm.start()
+            await rm.stop_all()
+
+    records = [record for record in caplog.records if record.msg == "BUTTON_INPUT_ARMED"]
+    if arm_fails:
+        assert records == []
+    else:
+        [ready] = records
+        assert button.armed_ns <= ready.armed_ns <= monotonic_ns()
 
 
 def test_rm_003_optional_source_without_first_turn_worker_never_starts() -> None:

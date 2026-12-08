@@ -1,0 +1,1 @@
+D13：M7 選定的左側動態範圍為 SI-03／05／06。SI-06 用單色沙漏；SI-10 用實心三角與鏤空驚嘆號。prior_si_02_wake_frames 與 prior_status_error.png 只作舊稿比對，不進 active runtime。可看 m7_D13_icon_catalog.png、m7_D13_si10_compare.png 與 si_06_mono_8x.gif。

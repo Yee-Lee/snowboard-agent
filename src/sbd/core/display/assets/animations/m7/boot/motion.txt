@@ -1,0 +1,15 @@
+# M7/BETA Boot Animation - 3D Meteor Warp -> Snowboard Fly-Out -> Horizontal Alpine Run (v2.0)
+Version: v2.0
+Name: boot
+Target Layout: LYT-FULLSCREEN (128x128 RGB OLED)
+Palette: Void Black (#02050B) + Cold Glacier Mountains (#0F2238 -> #6298BC) + Titanium Grey (#384454 -> #8694A6) + Alpine Steel Blue (#366CA2 -> #609AD2) + Deep Burgundy Centerline (#C4404E).
+Structure: Intro (frame_00..frame_29: 18 frames 3D meteor warp + 12 frames Snowboard 3D fly-out & pitch-down to horizontal stance) -> Seamless Waiting Loop (frame_30..frame_77: 48 frames horizontal alpine ride with acceleration/tail-manual, kicker 360-degree kickflip deck reveal, braking spray & seamless cruise).
+Frame Count: 78 (frame_00.png to frame_77.png)
+Intro Frame Range: 0..29 (30 frames @ 95 ms = 2850 ms)
+Loop Start Index: 30
+Loop End Index: 77
+Loop Frame Count: 48 (48 frames @ 110 ms = 5280 ms per loop; seamless wrap frame_77 -> frame_30)
+Exact Durations (ms): [95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 95, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110, 110]
+Total Intro Duration: 2850 ms
+Total Loop Duration: 5280 ms
+First Cycle Total Duration: 8130 ms

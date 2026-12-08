@@ -22,7 +22,18 @@ def debug():
 def test_config_snapshot_preserves_relative_assets_and_source(debug, tmp_path):
     import yaml
     source = tmp_path / "source.yaml"
-    source.write_text("perception:\n  look:\n    adapter:\n      model_path: relative/model.bin\n")
+    (tmp_path / "relative").mkdir()
+    (tmp_path / "relative/model.bin").write_bytes(b"model")
+    source.write_text(
+        "core:\n  camera:\n    driver: picamera2\n    format: JPEG\n"
+        "    width: 1640\n    height: 1232\n    quality: 90\n"
+        "perception:\n  timeout_seconds:\n    look: 5.0\n"
+        "  look:\n    adapter:\n      driver: yolo26s\n"
+        "      model_path: relative/model.bin\n"
+        f"      runtime_python: {sys.executable}\n"
+        "resource:\n  startup_timeout_seconds:\n    by_kind:\n"
+        "      backend.perception.look.vision: 30.0\n"
+    )
     before = source.read_bytes()
     run = tmp_path / "run"
     run.mkdir()

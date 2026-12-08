@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from time import monotonic_ns
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping, cast
 
@@ -118,6 +119,16 @@ class ResourceManager:
                     await self._start_one(spec)
 
             self._capability_map = MappingProxyType(dict(self._capability_builder))
+            for key in self._started_order:
+                record = self._records.get(key)
+                if (
+                    record is not None
+                    and record.spec.phase == StartPhase.OBSERVER
+                    and record.instance is not None
+                ):
+                    hook = getattr(record.instance, "set_capabilities", None)
+                    if callable(hook):
+                        hook(self._capability_map)
             await self._startup_coherence_gate()
             self._catalog.seal(self._required_catalog_kinds())
 
@@ -306,6 +317,8 @@ class ResourceManager:
         arm = getattr(instance, "arm", None)
         if callable(arm):
             await asyncio.wait_for(arm(), self._startup_timeout(spec.key))
+            if spec.key == "input.button":
+                logger.info("BUTTON_INPUT_ARMED", extra={"armed_ns": monotonic_ns()})
 
     def capability_of(self, kind: str) -> bool:
         if self._capability_map is None:

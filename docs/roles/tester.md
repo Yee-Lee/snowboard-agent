@@ -7,7 +7,9 @@
 1. 接手現行工作先讀 `docs/status/current.md`，確認 Tester gate 已 activation。
 2. 只讀 current sub-milestone test spec、直接引用的 design/milestone 章節與 active `TR_spec`／
    `TR_dev`；Accepted 或 archived spec 不作背景讀取。
-3. Gate deferred、profile 未定或沒有指定 candidate SHA 時停止，不先寫 draft 或執行 target suite。
+3. Gate deferred、profile 未定或沒有指定 candidate identity 時停止，不先寫 draft 或執行 target
+   suite。Verify 前的未提交 candidate 依 `candidate-process.md` 以 base SHA、tracked-only content
+   digest 與 Pi checkout 指定，不得要求 provisional commit／SHA；已提交 candidate 才使用 commit SHA。
 
 ## Work
 

@@ -30,6 +30,7 @@ class Speak(WorkerRuntime):
         self._observe = observe
         self._on_completion = on_completion
         self._before_start = before_start
+        self._on_safe_fragment: Callable[[str, int, str], None] | None = None
         self._pcm: AsyncIterator[bytes] | None = None
         self._streaming: StreamingSpeakControl | None = None
         self._streaming_history: list[tuple[object, tuple[str, ...]]] = []
@@ -148,6 +149,12 @@ class Speak(WorkerRuntime):
                 await self._bus.publish(ActionCompleted("speak", status, {}, session_id, turn_id, correlation_id))
         await self._run_call(body)
 
+    def set_display_fragment_callback(
+        self, callback: Callable[[str, int, str], None] | None
+    ) -> None:
+        """Attach a non-blocking observer notified when a validated streaming fragment is admitted."""
+        self._on_safe_fragment = callback
+
     def begin_streaming(
         self, session_id: str, turn_id: int, operation_id: str
     ) -> StreamingSpeakControl:
@@ -158,6 +165,7 @@ class Speak(WorkerRuntime):
             tts=self._tts, audio_output=self._audio_output, bus=self._bus,
             observe=self._observe,
             before_start=self._before_start,
+            on_safe_fragment=self._on_safe_fragment,
         )
         self._streaming = control
         control.start()

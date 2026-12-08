@@ -7,7 +7,6 @@
 
 | Area | Document | State / next action |
 |---|---|---|
-| Display UX | [`REQUEST-DISPLAY-POC-M7-UX-DISCOVERY-001`](active/REQUEST-DISPLAY-POC-M7-UX-DISCOVERY-001.md) | delivered to `display` at `b04a0a1485cd606f94c5b318fb472eacfd153b39`; autonomous discovery open |
 | Shared Pi | [`PI-MIGRATION-STATUS-001`](active/PI-MIGRATION-STATUS-001.md) | current migration state |
 | LLM MVA | [`RECEIPT-LLM-POC-M4B-MVA-EFFICIENCY-002`](active/RECEIPT-LLM-POC-M4B-MVA-EFFICIENCY-002.md) | gate open; incoming bytes verified |
 | LLM MVA | [`REQUEST-LLM-POC-M4B-MVA-EFFICIENCY-002`](active/REQUEST-LLM-POC-M4B-MVA-EFFICIENCY-002.md) | execute efficiency gate |
@@ -24,7 +23,7 @@ Closed, superseded or reference-only records are grouped without rewriting their
 
 - [`archive/audio/`](archive/audio/) — Audio POC and Pi storage history
 - [`archive/llm/`](archive/llm/) — LLM POC, MVA and P9 history
-- [`archive/display/`](archive/display/) — Display POC history
+- [`archive/display/`](archive/display/) — Display POC history, including the M7 discovery request superseded by Core M7 Design on 2026-11-04
 - [`archive/project/`](archive/project/) — cross-project roadmap, milestone and migration receipts
 
 Archive 表示該文件不再驅動目前工作，不代表要改寫它當時的 `Status`。例如 MVA measure 001

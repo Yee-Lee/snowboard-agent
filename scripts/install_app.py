@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from shlex import quote
 import shutil
+import subprocess
 import sys
 
 import yaml
@@ -22,7 +24,9 @@ def install(source: Path, config_path: Path, python: Path, prefix: Path) -> None
         raise ValueError("INSTALL_DESTINATION_UNSAFE")
     raw = yaml.safe_load(config_path.read_text())
     llm = raw["cognition"]["llm"]
+    m5 = llm.get("profile_id") == "core-m5-tool-001"
     listen = raw["perception"]["listen"]["adapter"]
+    vision = raw["perception"].get("look", {}).get("adapter", {"driver": "mock"})
     tts = raw["action"]["tts"]
     display = raw["core"]["display"]
     if (llm["driver"], listen["driver"], tts["driver"], display["driver"]) != (
@@ -36,9 +40,23 @@ def install(source: Path, config_path: Path, python: Path, prefix: Path) -> None
     # Do not resolve bin/python symlinks: their containing venv is the runtime.
     controller = python.absolute().parent.parent
     llm_runtime = configured(llm["runtime_python"]).parent.parent
-    for runtime in (controller, llm_runtime):
+    vision_runtime = (configured(vision["runtime_python"]).parent.parent
+                      if vision.get("driver") == "yolo26s" else None)
+    for runtime in (controller, llm_runtime, *(() if vision_runtime is None else (vision_runtime,))):
         if not (runtime / "pyvenv.cfg").is_file() or not (runtime / "bin/python").is_file():
             raise ValueError("VENV_RUNTIME_REQUIRED")
+    mqtt_enabled = (m5 and raw.get("adaptors", {}).get("mqtt", {})
+        .get("policy", {}).get("enabled") is True)
+    if mqtt_enabled:
+        try:
+            dependency = subprocess.run([str(python.absolute()), "-c",
+                "import importlib.metadata as m; import paho.mqtt.client; "
+                "assert m.version('paho-mqtt') == '2.1.0'"],
+                capture_output=True, timeout=10, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            raise ValueError("MQTT_RUNTIME_DEPENDENCY_MISSING") from None
+        if dependency.returncode != 0:
+            raise ValueError("MQTT_RUNTIME_DEPENDENCY_MISSING")
     # Audio is already a stable installed product. Reject temporary audio dependencies.
     for section in (listen, tts):
         for key in ("runtime_python", "model_path", "worker_path", "vad_model_path", "vocoder_path"):
@@ -51,11 +69,14 @@ def install(source: Path, config_path: Path, python: Path, prefix: Path) -> None
     files = {
         model_relative: configured(llm["model_path"]),
         "config/llm-profile.json": configured(llm["product_profile_path"]),
-        "requirements/m4b/llm-artifacts.json": configured(llm["artifact_lock_path"]),
         "requirements/m4a/listen-artifacts.json": configured(listen["artifact_lock_path"]),
         "requirements/m4a/tts-artifacts.json": configured(tts["artifact_lock_path"]),
         "native/libdisplay.so": configured(display["native_library_path"]),
     }
+    if not m5:
+        files["requirements/m4b/llm-artifacts.json"] = configured(llm["artifact_lock_path"])
+    if vision_runtime is not None:
+        files["artifacts/vision/yolo26s.pt"] = configured(vision["model_path"])
     if any(not path.is_file() for path in files.values()):
         raise ValueError("INSTALL_INPUT_MISSING")
 
@@ -67,10 +88,14 @@ def install(source: Path, config_path: Path, python: Path, prefix: Path) -> None
     (prefix / "scripts").mkdir()
     shutil.copy2(source / "scripts/run-app.sh", prefix / "scripts/run-app.sh")
     for name in ("alpha_product.py", "alpha_oracle.py", "acoustic_supervisor.py",
+                 "m5tool_manual.py", "m5mqtt_peer.py", "m5mqtt_read_probe.py",
+                 "m6_manual.py",
                  "run-alpha-pv.py", "run-acoustic-asr.py", "run-manual-debug.py"):
         shutil.copy2(source / "scripts" / name, prefix / "scripts" / name)
     shutil.copytree(controller, prefix / ".venv", symlinks=True, ignore=ignored)
     shutil.copytree(llm_runtime, prefix / "runtimes/llm", symlinks=True, ignore=ignored)
+    if vision_runtime is not None:
+        shutil.copytree(vision_runtime, prefix / "runtimes/vision", symlinks=True, ignore=ignored)
     for relative, original in files.items():
         target = prefix / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -78,11 +103,17 @@ def install(source: Path, config_path: Path, python: Path, prefix: Path) -> None
 
     llm.update(runtime_python=str(prefix / "runtimes/llm/bin/python"),
                model_path=str(prefix / model_relative),
-               product_profile_path=str(prefix / "config/llm-profile.json"),
-               artifact_lock_path=str(prefix / "requirements/m4b/llm-artifacts.json"))
+               product_profile_path=str(prefix / "config/llm-profile.json"))
+    if m5:
+        llm.pop("artifact_lock_path", None)
+    else:
+        llm["artifact_lock_path"] = str(prefix / "requirements/m4b/llm-artifacts.json")
     listen["artifact_lock_path"] = str(prefix / "requirements/m4a/listen-artifacts.json")
     tts["artifact_lock_path"] = str(prefix / "requirements/m4a/tts-artifacts.json")
     display["native_library_path"] = str(prefix / "native/libdisplay.so")
+    if vision_runtime is not None:
+        vision.update(runtime_python=str(prefix / "runtimes/vision/bin/python"),
+                      model_path=str(prefix / "artifacts/vision/yolo26s.pt"))
     (prefix / "logs").mkdir(mode=0o700)
     raw.setdefault("log", {}).update(file=str(prefix / "logs/application.log"))
     installed_config = prefix / "config.local.yaml"
@@ -111,7 +142,10 @@ def main() -> int:
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
         print("Installation failed; check inputs and any retained partial destination.", file=sys.stderr)
         return 2
-    print("Installation complete. Run the installation's run.sh; Ctrl+C stops App, not Pi.")
+    prefix = args.prefix.absolute()
+    print(f"Start from any directory with {quote(str(prefix / 'run.sh'))}")
+    print("Wait for OLED standby, then short-press to start. Long-press or Ctrl+C stops App.")
+    print(f"Check startup errors on stderr and product logs at {prefix / 'logs/application.log'}")
     return 0
 
 

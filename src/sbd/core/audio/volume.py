@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Protocol, runtime_checkable
 
 from sbd.core.audio.base import AudioOutput
@@ -28,6 +28,7 @@ class VolumeControlledAudioOutput:
             raise TypeError("output must implement AudioOutput")
         self._output = output
         self._volume_percent = _validate_percent(volume_percent)
+        self._listeners: list[Callable[[int], None]] = []
 
     @property
     def raw_output(self) -> AudioOutput:
@@ -37,8 +38,24 @@ class VolumeControlledAudioOutput:
     def get_volume_percent(self) -> int:
         return self._volume_percent
 
+    def add_volume_listener(self, callback: Callable[[int], None]) -> None:
+        if callback not in self._listeners:
+            self._listeners.append(callback)
+
+    def remove_volume_listener(self, callback: Callable[[int], None]) -> None:
+        if callback in self._listeners:
+            self._listeners.remove(callback)
+
     def set_volume_percent(self, value: int) -> None:
-        self._volume_percent = _validate_percent(value)
+        validated = _validate_percent(value)
+        if validated == self._volume_percent:
+            return
+        self._volume_percent = validated
+        for callback in tuple(self._listeners):
+            try:
+                callback(validated)
+            except Exception:
+                pass
 
     async def start(self) -> None:
         await self._output.start()

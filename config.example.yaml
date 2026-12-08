@@ -11,7 +11,7 @@ perception:
   timeout_seconds:
     listen: 10.0
     read: 0.5
-    look: 3.0
+    look: 5.0
   default_perceptions: ["listen"]
   listen:
     enabled: true
@@ -39,6 +39,9 @@ perception:
     adapter:
       driver: mock
       model_path: null
+      runtime_python: null
+      child_terminate_timeout_seconds: 2.0
+      child_kill_wait_timeout_seconds: 1.0
 
 cognition:
   reason_timeout_seconds: 30.0
@@ -60,6 +63,8 @@ action:
   tool: {enabled: true, required: false}
   rest: {enabled: true, required: true}
   tts:
+    # baseline keeps the original voice; r1 requires explicit R1 asset paths.
+    voice_profile: baseline
     driver: mock
     engine_name: null
     model_path: null
@@ -91,6 +96,7 @@ resource:
       backend.cognition.reasoner.llm: 120.0
       backend.perception.listen.asr: 30.0
       backend.action.speak.tts: 30.0
+      backend.perception.look.vision: 30.0
   stop_timeout_seconds:
     default: 3.0
     by_kind:
@@ -167,17 +173,30 @@ input_sources:
     policy: {enabled: true, required: false}
 
 external_message:
-  buffer_max: 32
-  overflow_policy: drop_oldest
+  buffer_max: 8
+  overflow_policy: drop_newest
+  allowed_channels: [fixture, mqtt]
 
 adaptors:
   mqtt:
     policy: {enabled: false, required: false}
+    provider: local_test
     host: localhost
     port: 1883
     username: null
     password: null
     topic_prefix: snowboard
+    device_id: dev-01
+    client_id: snowboard-dev-01
+    command_topic_suffix: commands/remote-connection
+    result_topic_suffix: results/remote-connection
+    notification_topic_suffix: notifications
+    qos: 1
+    send_timeout_seconds: 2.0
+    keepalive_seconds: 30
+    tls_enabled: false
+    ca_path: null
+    verify_server: true
 
 log:
   level: INFO

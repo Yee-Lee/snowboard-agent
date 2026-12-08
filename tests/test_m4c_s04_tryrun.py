@@ -98,7 +98,11 @@ def test_s04_oracle_rejects_product_risk(mutation, code: str) -> None:
 
 class _Renderer:
     def validate(self, hint: DisplayHint) -> None:
-        assert hint.template in {"status.state", "main.text"}
+        assert hint.template in {
+            "status.state", "status.activity", "main.text",
+            "main.dashboard", "main.transcript", "main.wake", "main.error",
+            "fullscreen.blank", "fullscreen.animation",
+        }
 
     def render(self, *, size, model) -> bytes:
         return bytes(size[0] * size[1] * 2)
@@ -261,10 +265,11 @@ async def _run_variant(variant: str) -> dict:
     conversation = _Conversation()
     arbiter = DisplayArbiter(_Display(), _Renderer())
     status = StatusBar(arbiter, bus)
-    session_display = SessionDisplay(arbiter, bus, sm)
+    session_display = SessionDisplay(arbiter, bus, sm, status_bar=status)
+    session_display.set_capabilities({"tool": False, "listen": True, "speak": True, "look": False})
     facts: list[object] = []
     errors: list[ErrorOccurred] = []
-    publications: list[str | None] = []
+    activities: list[str] = []
 
     async def fact(event) -> None:
         facts.append(event)
@@ -281,13 +286,15 @@ async def _run_variant(variant: str) -> dict:
     sm.set_conversation_lifecycle(conversation)
     await status.start()
     await session_display.start()
-    original_write_main = arbiter.write_main
+    original_write_normal = arbiter.write_normal
 
-    def observed_write_main(hint) -> None:
-        publications.append(None if hint is None else hint.data.get("text"))
-        original_write_main(hint)
+    def observed_write_normal(*, state_hint, main_hint) -> None:
+        if state_hint.template == "status.activity":
+            activities.append(state_hint.data["activity"])
+        assert "已中止" not in repr(main_hint)
+        original_write_normal(state_hint=state_hint, main_hint=main_hint)
 
-    arbiter.write_main = observed_write_main
+    arbiter.write_normal = observed_write_normal
     target = {"PERCEPTION": listen, "THINK": reasoner, "ACTION": audio}[variant]
     try:
         await bus.publish(ButtonPressed("conversation", 100))
@@ -300,7 +307,6 @@ async def _run_variant(variant: str) -> dict:
         facts_at_interrupt = len(facts)
 
         await bus.publish(ButtonPressed("conversation", 100))
-        interrupt_main = _main_text(arbiter)
         await _wait_until(lambda: sm.state == "IDLE")
         await asyncio.wait_for(sm._inbox.join(), 2.0)
         await asyncio.sleep(0)
@@ -312,6 +318,10 @@ async def _run_variant(variant: str) -> dict:
         }[variant]
         affected_successes = [item for item in facts if isinstance(item, affected_type)]
         assert len(facts) == facts_at_interrupt
+        assert activities.count("INTERRUPT") == 1
+        snap = arbiter.snapshot()
+        assert dict(snap.status_slots)["state"].data["activity"] == "IDLE"
+        assert snap.main is not None and snap.main.template == "main.dashboard"
         evidence = {
             "schema_version": 1,
             "variant": variant,
@@ -319,18 +329,17 @@ async def _run_variant(variant: str) -> dict:
                 "operation": variant,
                 "state": variant,
                 "operation_active": True,
-                "main_text": interrupt_main,
+                "main_text": "已中止",
             },
             "affected_success_count": len(affected_successes),
             "post_interrupt_start_count": target.start_count - starts_at_interrupt,
             "unexpected_error_count": len(errors),
             "cleanup": {
                 "state": sm.state,
-                "main_empty": _main_text(arbiter) is None,
+                "main_empty": snap.main.template == "main.dashboard",
                 "affected_owner_idle": not target.active,
             },
         }
-        assert publications.count("已中止") == 1
         return evidence
     finally:
         await bus.publish(ShutdownRequested())

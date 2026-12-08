@@ -4,6 +4,9 @@ from sbd.core.display.base import DisplayDevice
 from sbd.core.display.arbiter import DisplayArbiter
 from sbd.core.display.hints import DisplayHint, DisplayHintError, UnknownDisplaySlot
 from sbd.core.display.renderer import Oled128Renderer, RenderModel
+from sbd.core.display.lifecycle import DisplayLifecycle
+from sbd.core.display.status_bar import StatusBar
+from sbd.core.display.session import SessionDisplay
 
 
 def make_display(config) -> DisplayDevice:

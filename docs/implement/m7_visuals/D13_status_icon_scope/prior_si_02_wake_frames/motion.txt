@@ -1,0 +1,1 @@
+SI-02 準備中左側 12×12 吊椅圖示動畫候選。frame_00.png～frame_11.png；每幀 83 ms，循環 996 ms。只在 WAKE 期間播放；離開 WAKE、接受終止或 Display stop 時立即取消，回退 status_wake.png。與 wake/ 的 128×128 準備場景為同一節奏，但屬不同素材。

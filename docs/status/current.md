@@ -1,68 +1,23 @@
 # Current handoff
 
-- Updated: 2026-10-18
+- Updated: 2026-12-07
 - Writer: Designer only
-- Current milestone: ALPHA Voice-only product convergence — L／P／R／Q／M
-- Current stage: **ALPHA delivery complete；no active work package**
-- Next owner: None
-- Delivery basis: **USER accepts `8b4af53f433c4bcdb5b858973e10767318986554` from the existing
-  same-content Pi, Q and real-user operation evidence.**
+- Current milestone: **Beta-ext Voice R1（B+C Accepted）**
+- Current stage: **Beta-ext Voice R1 Accepted（B+C）：工作站／Pi 各 99 passed，USER 完成 B+C 主輪與原聲復原。正式結果見 [Test Spec §5.5](../test_spec/test_spec_BETA.md#55-bc-verify--pass2026-12-07)。原聲仍為預設；USER 已指示本輪完成提交後關閉 Pi。Deploy 由 USER 在另一條線討論。**
+- Next owner: USER（Voice R1 工作包結案；Deploy 另一線）
+- Developer entry: **Closed（本工作包已通過 Verify；後續修正以新增量開啟）**。
+- BETA baseline: **BETA Accepted（2026-12-06）**，正式 Verify 見 [`test_spec_BETA.md` §4.1](../test_spec/test_spec_BETA.md#41-beta-verify--pass2026-12-06)，Evidence Index 見 [`BETA.md` §5.3](../milestones/BETA.md#53-evidence-indexbeta-accepted--2026-12-06)。
+- Entry baseline: M7 Display UX Accepted，Pi run `m7-tester-fix1-20261128-5bawv2`。正式結果見 [`test_spec_M7.md` §4.2](../test_spec/test_spec_M7.md#42-修正版-verify--pass)。
+- Voice-only baseline: 原 ALPHA Accepted，沿用 [`M5-BASELINE-SELECTION-R1`](../milestones/M5.md#22-entry) 所記錄的基線。
 
-## Gate transition facts
+## Exact routing
 
-- M4／M4C remains Accepted; old evidence is not reopened.
-- Developer delivery `19d9ca2` retains WIP `9c13509` and delivers fixed terminal installation plus repaired
-  interruption／restart／stop. Pi native／portable／installed-entry checks and USER live retest are in
-  [development.md](development.md). Iteration delivery does not imply whole-ALPHA Accepted.
-- USER and Designer agree to close ALPHA against exactly five areas: Lifecycle (L), Performance (P),
-  Recovery (R), Quality (Q), Manual (M). ALPHA.P is P's analysis／experiment／improvement work package.
-- Reopen P and M work, preserving the delivered repair. P01–P05 definitions／results remain unchanged by
-  the new round. New automated cases are PN01–PN05, paired with fixed-scenario human PH01–PH05;
-  PN06／PH06 is conditional on a concrete cause-discrimination gap. PN／PH are inside P, not new areas.
-- [ALPHA.md](../milestones/ALPHA.md) §4.5–§4.7 fixes questions, two fresh-App blocks per mode,
-  before／after rules, real-time PN PCM, shared structured observations, diagnostic completeness,
-  correspondence／uncertainty, failure handling and at most one evidence-supported improvement.
-- Reproduced slow samples require analyzable request／Turn／fragment correlation, observed parent／child／
-  LLM／TTS／Audio boundaries and relevant token／context counts. Missing required data is diagnostic INVALID;
-  inaccessible native subphases are explicit limits, not invented causes.
-- ALPHA §6A now records M's original live-testing background, failed launches／operation findings,
-  successful repaired-version retest and retained timings with existing log／status locators. It classifies
-  earlier unnamed activity without manufacturing prior M test cards／run IDs or rewriting failures.
-- Latest M first-response observation: ASR final → Audio first write 13.333 s; legacy `llm_send` →
-  first-safe-text 12.762 s. Legacy `llm_send` is child native-generation start, not measured parent IPC send.
-  Cause remains unproven; old text rows truncate and human speech-end／acoustic timestamps are absent.
-- M final-version free conversation／operation is distinct from PH's fixed timing script. USER completed it
-  on the retained delivery with cross-Session reuse, return to standby and normal stop; it is not repeated
-  merely because it was not originally labeled as a separate card.
-- Q retains six mandatory revised basic-quality cases after ALPHA.P. Old questions are retired and original
-  Q05／Q06 FAIL cards remain. Earlier overall quality acceptance does not waive final objective／semantic PASS.
-- L／R／Q design is not reopened. Apply directly affected development regression and complete final L／R／Q,
-  valid P and M against one final product content; no splicing older candidates. Existing applicable
-  final-candidate P／PH／M evidence may be reused without duplicate testing.
+| Owner | 下一步 | 最小讀取範圍 |
+| :--- | :--- | :--- |
+| USER | Voice R1 已驗收；依 USER 指示完成本輪 Git 交付與 Pi 關機，Deploy 另線。 | [Test Spec §5.5](../test_spec/test_spec_BETA.md#55-bc-verify--pass2026-12-07)、[BETA §6.1](../milestones/BETA.md#61-beta-ext-voice-r1)、[Developer 結果](development.md) |
 
-## Test Spec coverage confirmed
+## Boundary
 
-- Designer checked the revised [test_spec_ALPHA.md](../test_spec/test_spec_ALPHA.md), marked
-  READY_FOR_DEVELOPER, against ALPHA's five-area authority. No blocking coverage or contract gap found.
-- Spec §§4.5–4.10 cover fixed PN／PH cases and two-block schedules, pacing／capture uncertainty,
-  request／fragment correlation, mandatory versus inaccessible native nodes, conditional 06, mode discrepancy,
-  failed／invalid／pending handling and the one-improvement boundary. Legacy native-start timing is distinguished
-  from parent send／child receive; missing human acoustic endpoints are not invented.
-- Spec §6 maps all eight new stimuli in the six Q cases and preserves historical FAIL. §6A maps M's free
-  two-Session use, USER confirmation and stop／release; §8 maps final same-content L／P／R／Q／M closure.
-- Local links／fences, Q stimulus alignment, PN／PH mapping and `git diff --check` passed on workstation.
-  This is document coverage confirmation, not execution PASS, new approval gate or whole-ALPHA acceptance.
+本線只處理 Voice R1，不變更 Deploy 服務或規劃。本輪 Git 交付遵循既有規則；未指定 push 或改動產品 current。
 
-## Exact routing now
-
-| Role | Action now |
-| :--- | :--- |
-| Tester／Verify | No further acceptance run is requested. Preserve the existing evidence and the delivery decision. |
-| Developer | No active implementation. Re-enter only for a concrete follow-up defect. |
-| Designer | No active design action. Re-enter only for a new USER scope change. |
-| Deferred follow-up | Pure-punctuation TTS fragments and the isolated audio capture/cleanup finding are recorded for a later round. |
-
-Historical PH interruptions and the earlier absence of a separately labeled M card remain factual records.
-They do not require repetition: USER's completed final-version real operation, normal stop and acceptance
-provide the delivery decision. No new handoff／summary file, service, commit, push, completion tag or extra
-approval gate is introduced.
+`BETA Accepted` 獨立記錄，不取代 `M7 Accepted` 或等同正式 GA 發行。已知限制與保留觀察見 [`BETA.md` §5.3](../milestones/BETA.md#53-evidence-indexbeta-accepted--2026-12-06)。

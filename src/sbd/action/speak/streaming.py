@@ -54,7 +54,8 @@ class StreamingSpeakControl:
     def __init__(self, *, session_id: str, turn_id: int, operation_id: str,
                  tts: TTSAdapter, audio_output: AudioOutput, bus: EventBus,
                  observe: Callable[[str], None] | None = None,
-                 before_start: Callable[[], Awaitable[None] | None] | None = None) -> None:
+                 before_start: Callable[[], Awaitable[None] | None] | None = None,
+                 on_safe_fragment: Callable[[str, int, str], None] | None = None) -> None:
         if (type(session_id) is not str or not session_id
                 or type(turn_id) is not int or turn_id < 0
                 or type(operation_id) is not str or not operation_id):
@@ -63,6 +64,7 @@ class StreamingSpeakControl:
         self._tts, self._audio_output, self._bus = tts, audio_output, bus
         self._observe = observe
         self._before_start = before_start
+        self._on_safe_fragment = on_safe_fragment
         self._condition = asyncio.Condition()
         self._pending: deque[_Fragment] = deque()
         self._pending_bytes = 0
@@ -125,6 +127,11 @@ class StreamingSpeakControl:
             self._next_sequence += 1
             self._queue_high_water = max(self._queue_high_water, len(self._pending))
             self._condition.notify_all()
+        if self._on_safe_fragment is not None:
+            try:
+                self._on_safe_fragment(session_id, turn_id, text)
+            except Exception:
+                pass
 
     async def finish(self, session_id: str, turn_id: int, terminal_text: str) -> None:
         self._check_identity(session_id, turn_id)
