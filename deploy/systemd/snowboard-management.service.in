@@ -1,0 +1,28 @@
+[Unit]
+Description=Snowboard App management
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=@SERVICE_USER@
+Group=@ENGINEERING_GROUP@
+SupplementaryGroups=@DEVICE_GROUPS@
+WorkingDirectory=@PREFIX@
+Environment="PYTHONPATH=@PREFIX@/src"
+ExecStart="@PYTHON@" -m sbd.management --config "@MANAGEMENT_CONFIG@"
+Slice=system.slice
+Delegate=no
+Restart=on-failure
+RestartSec=5s
+KillMode=mixed
+SendSIGKILL=yes
+TimeoutStartSec=30s
+TimeoutStopSec=150s
+RuntimeDirectory=snowboard
+RuntimeDirectoryMode=0750
+UMask=0007
+Environment=OPENBLAS_NUM_THREADS=1
+
+[Install]
+WantedBy=multi-user.target

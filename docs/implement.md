@@ -46,6 +46,7 @@ prospective **M4B-MVA-002** 由[Designer decision package](implement/m4b_mva_002
 | **M4b.002** | [m4b_mva_002_decisions.md](implement/m4b_mva_002_decisions.md) | POC後效率候選、idle/capacity/reset、M4B/M4C/ALPHA邊界；採用與架構審查pending | §2.7 / §4 / §6.3 / §6.8 |
 | **M4b Gate intake** | [m4b_gate2a_intake.md](implement/m4b_gate2a_intake.md) | Gate 2A historical intake、Gemma selection與DELIVERY-019 adaptation lineage | M4b external Gate 2A / 2B |
 | **M5 MQTT** | [ch_m5_mqtt.md](implement/ch_m5_mqtt.md) | local-test peer、真實 MQTT 派發、外部 result／notification 與 read 投影 | §2.9 / §5.1 / §7.1 |
+| **Deploy** | [deploy_management.md](implement/deploy_management.md) | Management service 設計：systemd、開機 command、OLED 時鐘／錯誤、App retry 與硬體交接 | §5.4 / §6.1 / §6.2 |
 
 目前需要接手的章節與 gate 見 [status/design.md](status/design.md)。
 

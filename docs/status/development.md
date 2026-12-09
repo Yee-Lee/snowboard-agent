@@ -1,5 +1,30 @@
 # Current development status
 
+## Deploy — Verify，2026-12-09
+
+- 最終候選在工作站與 Pi 各通過 58 項回歸。以 Pi 實體服務驗證開機與按鈕操作，並以隔離替身驗證 systemd 停止、殘留 worker 清理及工程帳號存取。USER 確認整機關機及重開。命令、結果與證據見 [Deploy Test Spec §5](../test_spec/test_spec_DEPLOY.md#5-deploy-verify--pass2026-12-09)。
+
+## Deploy — 單鍵關閉 Pi，2026-12-09
+
+- 待命時鐘快速短按兩下開啟 OLED 關機詢問，短按或 5 秒逾時取消，長按後放開確認。單次短按等待 350 毫秒的連按時間後切換錶面。對應 [設計 §6.1](../implement/deploy_management.md#61-時鐘待命時關閉-pi) 與 [DEPLOY-T-008](../test_spec/test_spec_DEPLOY.md#deploy-t-008-單鍵關閉-pi)。
+- 工作站與 Pi 適用回歸各 **58 passed**。Pi 測試證據為 `~/deploy-dev-20261208.6SUYcvc4/poweroff.TLevL0/pytest.log`。工作站、Pi 測試工作樹與實際安裝的修正程式內容一致，管理服務重啟後回 `IDLE`。實體按鈕、OLED 與正常關機待現場判讀。
+- USER 已看到初版詢問並要求加強辨識度。新版已部署至 Pi，使用亮白大字「關閉電源？」、暗主題綠「短按-取消」及灰白「長按-確定」。新版工作站與 Pi 回歸各 **58 passed**，Pi 證據為 `~/deploy-dev-20261208.6SUYcvc4/poweroff-style.bemXiA/pytest.log`。已確認部署內容一致；新版 OLED 外觀與正常關機待現場判讀。
+- 依 USER 回饋縮小關機提示並置中，順序為 18 px 標題、14 px 取消、14 px 確定。工作站檢查 128×128 RGB565 呈現無裁切，工作站與 Pi 各通過 `DEPLOY-T-008` 自動測試，Pi 日誌為 `~/deploy-dev-20261208.6SUYcvc4/poweroff-layout.C0ozxX/pytest.log`。Pi 已部署相同內容並回待命。
+- 依 USER 回饋將取消文字改為暗色主題的亮綠前景色 `#E9FFF2`。工作站與 Pi 各通過 `DEPLOY-T-008` 自動測試，Pi 日誌為 `~/deploy-dev-20261208.6SUYcvc4/poweroff-green.KHEoX0/pytest.log`，已比對部署內容並回待命。
+- USER 在實體 OLED 未看出前景色差異。取消文字改用時鐘色盤中的飽和亮綠 `#39FF14`，關機詢問延長為 10 秒。工作站與 Pi 的 `DEPLOY-T-008` 驗證 OLED 緩衝區含指定綠色，確認第 10 秒才取消。Pi 日誌為 `~/deploy-dev-20261208.6SUYcvc4/poweroff-visible.velYi8/pytest.log`，相同內容已部署並回待命。
+- 「Pi 關機中」已改為亮白色。工作站與 Pi 的 `DEPLOY-T-008` 驗證關機中畫面含亮白像素，Pi 日誌為 `~/deploy-dev-20261208.6SUYcvc4/poweroff-white.JXFBVx/pytest.log`。相同內容已部署，Pi 已回待命。
+- USER 回報新版實機測試完成，顯示效果符合預期。
+
+## Deploy — Developer，2026-12-08
+
+- **範圍與估點**：管理狀態與程序收斂 5 點、HAL／設定與 launcher 3 點、systemd／操作與測試 5 點。直接處理重複啟動、清理前接回硬體、重複手勢與 App 設定故障隔離。
+- **實作／Test IDs**：管理狀態機、兩份 systemd units、獨立 `sbdctl`、App ready 通道、OLED／GPIO 交接、局部設定載入與 [安裝與復原](../runbooks/deploy.md)。依 USER 的最新需求，待命短按切換數字／指針錶面，長按啟動 App。數字加高、加大字距。指針錶面居中，含秒針且頂端只標 12。兩種錶面的右下角都顯示日期，格式「週二 8」。兩種錶面共用隨機起始色，每到整點或 App 結束回待命時，都換成 72 色中的另一色，從 App 返回後保留錶面。對應 `DEPLOY-T-001`–`007`。
+- **自動結果**：工作站 3.12.3 與 Pi 3.13.5 各 **57 passed**。命令為 `PYTHONPATH=src <python> -m pytest -o addopts= -q tests/test_deploy.py tests/test_app_launcher.py tests/test_app_install.py tests/test_m3_button_source.py tests/test_config.py`；Pi 另加既有 test-deps。涵蓋 RGB565 色盤、整點與 App 結束換色、時分秒指針位置、日期與短按切換。最新 Pi 日誌 `~/deploy-dev-20261208.6SUYcvc4/pytest-app-exit-color.log`。
+- **systemd／SSH**：Pi systemd 257 專屬 units 證實已就緒 App 遺留 workers 清理、僅終止 management MainPID 時完整清理舊 App 並回 `IDLE`、同次開機不補送 start、顯式停止中停止服務、其他 cgroup 拒絕入口。獨立工程帳號跨 SSH 仍可操作且無法讀私有設定。停服務後 CLI exit 4，實體 App 由服務帳號使用 `run.sh` 手動進入 ready、寫 log、正常退出 0，再恢復 management 啟動。證據 `systemd-final.log`、`systemd-final.journal`、`outside-cgroup-final.log`、`engineering-reconnected.json`、`native-manual-result.txt`、`native-manual-permissions.txt`。VM DNS 無法解析，USER 改指定直接使用 Pi。
+- **實體**：SSD1351 開啟、呈現及關閉都在同一 worker thread，修正實體首幀 thread affinity。初版指針時鐘真實重開記錄一次 start、一次 `RUNNING`，見 `real-boot-final.journal`。USER 確認長按起停、App 以原聲回覆、回時鐘，以及按住按鈕時由 CLI 停 App、時鐘出現後放開仍待命、下一次完整長按能再啟動。手勢記錄見 `held-button-release-monitor.log`。最新版在 Pi 跑過一次實際 App 啟停並回 `IDLE`，見 `app-exit-color-running.json`、`app-exit-color-idle.json`。新版指針錶面的實體外觀與秒針目視結果尚待確認。
+- **故障隔離**：實體 profile 缺 App 模型時，management 保持可用，三次嘗試後進 `ERROR`、`APP_EXIT_NONZERO`／exit 2；CLI 回 `APP_FAILED_LOCKED`，USER 確認錯誤畫面及長按鎖定。復原正常設定後 App 再達 `RUNNING`。證據 `real-model-error.json`、`real-model-locked.json`、`real-restored-status.json`。
+- **內容核對／下一棒**：工作站、Pi checkout 與 Pi 安裝的對應 source bytes 經獨立比較無差異。Pi 保持開機並使用隔離的 Deploy 安裝。正式 Verify 與 Git 交付仍待完成。
+
 ## Beta-ext Voice R1 — B+C 主輪完成，2026-12-07
 
 - **工作包／估點**：基礎整合 5 點，USER 選定 B 清晰度 EQ＋C 降音量增量 2 點。原聲仍為預設；R1 為顯式選用。Deploy 由另一條線處理。

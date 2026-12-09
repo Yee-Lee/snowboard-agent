@@ -7,6 +7,7 @@ REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 APP_PYTHON="$REPO_ROOT/.venv/bin/python"
 APP_CONFIG="$REPO_ROOT/config.local.yaml"
 APP_DEBUG=false
+APP_READY_FD=
 
 usage() {
     printf '%s\n' \
@@ -25,7 +26,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --help|-h) usage; exit 0 ;;
         --debug) APP_DEBUG=true; shift ;;
-        --config|--python)
+        --config|--python|--ready-fd)
             if [ "$#" -lt 2 ] || [ -z "$2" ]; then
                 printf '%s\n' 'ERROR: option requires a value.' >&2
                 exit 2
@@ -33,6 +34,11 @@ while [ "$#" -gt 0 ]; do
             case "$1" in
                 --config) APP_CONFIG=$2 ;;
                 --python) APP_PYTHON=$2 ;;
+                --ready-fd)
+                    case "$2" in
+                        *[!0-9]*) printf '%s\n' 'ERROR: invalid ready FD.' >&2; exit 2 ;;
+                    esac
+                    APP_READY_FD=$2 ;;
             esac
             shift 2 ;;
         *) printf '%s\n' 'ERROR: unknown argument; use --help.' >&2; exit 2 ;;
@@ -59,6 +65,10 @@ esac
 
 cd "$REPO_ROOT"
 export PYTHONPATH="$REPO_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
+if [ -n "$APP_READY_FD" ] && [ "$APP_DEBUG" = true ]; then
+    printf '%s\n' 'ERROR: ready FD requires the managed entry.' >&2
+    exit 2
+fi
 if [ "$APP_DEBUG" = true ]; then
     unset ALPHA_EXPERIMENT ALPHA_TIMING_DIRECTORY
     exec "$APP_PYTHON" "$REPO_ROOT/scripts/run-manual-debug.py" \
@@ -68,14 +78,28 @@ exec "$APP_PYTHON" -u -c '
 import asyncio
 import os
 import sys
+ready_fd = int(sys.argv[2]) if len(sys.argv) == 3 else None
+if ready_fd is not None:
+    if ready_fd < 3:
+        raise SystemExit("ERROR: invalid ready FD.")
+    os.set_inheritable(ready_fd, False)
 from sbd.main import bootstrap_logging, run_app
 bootstrap_logging()
-if os.environ.get("ALPHA_EXPERIMENT"):
+if ready_fd is None and os.environ.get("ALPHA_EXPERIMENT"):
     from scripts.alpha_product import launch_installed
     raise SystemExit(asyncio.run(launch_installed(sys.argv[1], os.environ["ALPHA_EXPERIMENT"])))
-if os.environ.get("ALPHA_TIMING_DIRECTORY"):
+if ready_fd is None and os.environ.get("ALPHA_TIMING_DIRECTORY"):
     from pathlib import Path
     from sbd.cognition import observability
     observability._PRIVATE_TIMING_RECORDER = observability.PrivateTimingRecorder(Path(os.environ["ALPHA_TIMING_DIRECTORY"]))
-raise SystemExit(asyncio.run(run_app(sys.argv[1])))
-' "$APP_CONFIG"
+if ready_fd is None:
+    raise SystemExit(asyncio.run(run_app(sys.argv[1])))
+
+def ready():
+    try:
+        os.write(ready_fd, b"READY\n")
+    finally:
+        os.close(ready_fd)
+
+raise SystemExit(asyncio.run(run_app(sys.argv[1], on_ready=ready)))
+' "$APP_CONFIG" ${APP_READY_FD:+"$APP_READY_FD"}

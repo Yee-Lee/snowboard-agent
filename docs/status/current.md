@@ -1,7 +1,10 @@
 # Current handoff
 
-- Updated: 2026-12-07
+- Updated: 2026-12-09
 - Writer: Designer only
+
+## Beta-ext Voice R1
+
 - Current milestone: **Beta-ext Voice R1（B+C Accepted）**
 - Current stage: **Beta-ext Voice R1 Accepted（B+C）：工作站／Pi 各 99 passed，USER 完成 B+C 主輪與原聲復原。正式結果見 [Test Spec §5.5](../test_spec/test_spec_BETA.md#55-bc-verify--pass2026-12-07)。原聲仍為預設；USER 已指示本輪完成提交後關閉 Pi。Deploy 由 USER 在另一條線討論。**
 - Next owner: USER（Voice R1 工作包結案；Deploy 另一線）
@@ -15,6 +18,13 @@
 | Owner | 下一步 | 最小讀取範圍 |
 | :--- | :--- | :--- |
 | USER | Voice R1 已驗收；依 USER 指示完成本輪 Git 交付與 Pi 關機，Deploy 另線。 | [Test Spec §5.5](../test_spec/test_spec_BETA.md#55-bc-verify--pass2026-12-07)、[BETA §6.1](../milestones/BETA.md#61-beta-ext-voice-r1)、[Developer 結果](development.md) |
+
+## Deploy 分線
+
+- Stage：**Verify PASS**。`DEPLOY-T-001`–`DEPLOY-T-008` 結果見 [Deploy Test Spec §5](../test_spec/test_spec_DEPLOY.md#5-deploy-verify--pass2026-12-09)。
+- Next owner：**USER**。依 Git 交付規則確認本輪已驗證的 Deploy 提交。
+- Developer entry：**Closed**。App 螢幕保護動畫依 USER 指示留待後續工作。
+- 最小讀取範圍：[Deploy 設計](../implement/deploy_management.md) · [Deploy Test Spec](../test_spec/test_spec_DEPLOY.md)
 
 ## Boundary
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=Start Snowboard App once at boot
+Wants=snowboard-management.service
+After=snowboard-management.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Restart=no
+User=@SERVICE_USER@
+Group=@ENGINEERING_GROUP@
+ExecStart=/usr/local/bin/sbdctl start
+
+[Install]
+WantedBy=multi-user.target

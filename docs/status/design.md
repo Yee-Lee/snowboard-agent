@@ -1,12 +1,18 @@
 # Current design status
 
-- Updated: 2026-12-07
+- Updated: 2026-12-08
 - Owner: Designer
 - Scope: **Beta-ext Voice R1**（BETA Accepted 基礎上的可選音色增量；Deploy 由另一條線討論）
 - State: **Beta-ext Voice R1 Accepted（B+C，2026-12-07）**。已接收 [Verify PASS §5.5](../test_spec/test_spec_BETA.md#55-bc-verify--pass2026-12-07)：工作站與 Pi 受影響自動測試各 99 passed、B+C 主輪完成、缺件 exit 2 與同一候選原聲復原出聲／exit 0。既有原聲仍為預設，R1 明確選用。
 - USER 選定：B 清晰度 EQ＋C 降音量，固定 R1 EQ 與既有播放音量 35% 的分工見 [BETA §6.1.3](../milestones/BETA.md#613-合成與中斷邊界)。保留回音感及 R1 已知品質限制，不宣稱去混響。Deploy 由另一條線處理。
 - 收尾：Pi 候選 `~/voice-r1-core-dev-20261207.jg8YoceR/bc1`，原始結果在 `verification/`；App 與臨時 MQTT fixture 已停止；USER 已指示本輪完成提交後關閉 Pi。產品 current 與 Deploy 設定不在本次變更範圍。
 - BETA 基礎：維持 **BETA Accepted**；[BETA §5.3](../milestones/BETA.md#53-evidence-indexbeta-accepted--2026-12-06) 與 [正式 BETA 結果](../test_spec/test_spec_BETA.md#41-beta-verify--pass2026-12-06) 不變。以下 Boot／Shutdown 與 M7 內容僅為已完成基礎定位。
+
+## Deploy 分線設計
+
+- 狀態（2026-12-08）：設計複審已 `Resolved`，測試規格已覆蓋已確認的設計。 [複審結論](../reviews/history/IR_review_DEPLOY_I.md#reviewer-複審結論2026-12-08) · [Deploy Test Spec](../test_spec/test_spec_DEPLOY.md)
+- 設計入口：[Deploy — Management service](../implement/deploy_management.md)。涵蓋 systemd 常駐管理、獨立開機 start、OLED 時鐘／錯誤、兩次 retry／5 秒間隔、command 與硬體交接。
+- 本線已交 Developer。 [現行交接](current.md#deploy-分線)
 
 ## Boot v2.0 與 Shutdown v2.0 交付定位（給 Tester 與 Developer）
 

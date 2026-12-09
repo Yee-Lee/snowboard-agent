@@ -202,21 +202,7 @@ def validate_config(config: 'AppConfig'):
         if type(value) is not int or value <= 0:
             raise ConfigValueError(f"{path} must be a positive integer")
 
-    display = config.core.display
-    selected_display = {
-        "profile": "DSP-PROFILE-OLED-128",
-        "width": 128,
-        "height": 128,
-        "pixel_format": "rgb565",
-        "rotation": 0,
-        "byte_order": "msb_first",
-        "frame_buffer_bytes": 32768,
-    }
-    for field, expected in selected_display.items():
-        if getattr(display, field) != expected:
-            raise ConfigValueError(
-                f"core.display.{field} must be {expected!r} for DSP-PROFILE-OLED-128"
-            )
+    _validate_display_profile(config.core.display)
     check_positive_int(config.core.camera.width, "core.camera.width")
     check_positive_int(config.core.camera.height, "core.camera.height")
     if config.core.camera.format == "YUV" and (
@@ -296,6 +282,36 @@ def validate_config(config: 'AppConfig'):
     if ac.driver not in {"mock", "null", "alsa"}:
         raise ConfigValueError(f"core.audio.driver is unsupported: {ac.driver}")
 
+    _validate_display_driver(config.core.display)
+
+    # Audio input / TTS format match
+    if config.action.tts.driver not in {"mock", "null"}:
+        # Candidate-specific adapters must declare their native PCM format later.
+        fmt = ac.output.stream_format
+        if fmt.sample_rate != 16000 or fmt.channels != 1 or fmt.sample_format != "s16_le":
+            raise ConfigValueError("Audio input format must match TTS output format (16000Hz, 1ch, 16bit)")
+
+    _validate_button_gpio(config.core.gpio, config.input_sources.button)
+
+
+def _validate_display_profile(display) -> None:
+    selected_display = {
+        "profile": "DSP-PROFILE-OLED-128",
+        "width": 128,
+        "height": 128,
+        "pixel_format": "rgb565",
+        "rotation": 0,
+        "byte_order": "msb_first",
+        "frame_buffer_bytes": 32768,
+    }
+    for field, expected in selected_display.items():
+        if getattr(display, field) != expected:
+            raise ConfigValueError(
+                f"core.display.{field} must be {expected!r} for DSP-PROFILE-OLED-128"
+            )
+
+
+def _validate_display_driver(display, *, verify_artifact=True) -> None:
     display_real_fields = (
         display.native_library_path, display.native_library_sha256,
         display.native_abi_version, display.spi_device, display.spi_speed_hz,
@@ -305,26 +321,20 @@ def validate_config(config: 'AppConfig'):
     if display.driver in {"mock", "null"} and any(value is not None for value in display_real_fields):
         raise ConfigValueError("core.display mock/null cannot contain real-only fields")
     if display.driver == "ssd1351":
-        _validate_ssd1351(display)
+        _validate_ssd1351(display, verify_artifact=verify_artifact)
     elif display.driver not in {"mock", "null"}:
         raise ConfigValueError(f"core.display.driver is unsupported: {display.driver}")
 
-    # Audio input / TTS format match
-    if config.action.tts.driver not in {"mock", "null"}:
-        # Candidate-specific adapters must declare their native PCM format later.
-        fmt = ac.output.stream_format
-        if fmt.sample_rate != 16000 or fmt.channels != 1 or fmt.sample_format != "s16_le":
-            raise ConfigValueError("Audio input format must match TTS output format (16000Hz, 1ch, 16bit)")
 
+def _validate_button_gpio(gpio, button) -> None:
     # GPIO pin uniqueness
     pins = set()
-    for name, p in config.core.gpio.pins.items():
+    for name, p in gpio.pins.items():
         if p.pin in pins:
             raise ConfigValueError(f"Duplicate physical GPIO pin: {p.pin}")
         pins.add(p.pin)
 
-    button = config.input_sources.button
-    button_pin = config.core.gpio.pins.get(button.conversation_pin)
+    button_pin = gpio.pins.get(button.conversation_pin)
     if button.short_press_min_ms <= 0:
         raise ConfigValueError("input_sources.button.short_press_min_ms must be positive")
     if button.long_press_min_ms <= button.short_press_min_ms:
@@ -482,7 +492,7 @@ def _validate_m4a_tts(tts) -> None:
         _required_absolute_path(getattr(tts, field), f"{path}.{field}")
 
 
-def _validate_ssd1351(display) -> None:
+def _validate_ssd1351(display, *, verify_artifact=True) -> None:
     import hashlib
     import re
 
@@ -507,7 +517,7 @@ def _validate_ssd1351(display) -> None:
     digest = display.native_library_sha256
     if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
         raise ConfigValueError("core.display.native_library_sha256 must be 64 lowercase hex characters")
-    if hashlib.sha256(library.read_bytes()).hexdigest() != digest:
+    if verify_artifact and hashlib.sha256(library.read_bytes()).hexdigest() != digest:
         raise ConfigValueError("core.display.native_library_sha256 does not match artifact")
     exact = {
         "native_abi_version": 1,

@@ -46,6 +46,7 @@ async def run_app(
     config_path: str | None = None,
     *,
     composition: Composition | None = None,
+    on_ready: Callable[[], None] | None = None,
 ) -> int:
     """Run until normal shutdown or the first supervised fatal condition."""
     try:
@@ -139,6 +140,11 @@ async def run_app(
                 pass
         logger.info("M1 runtime ready")
         logger.info("M2 runtime ready state=IDLE")
+        if on_ready is not None:
+            try:
+                on_ready()
+            except OSError:
+                logger.warning("APP_READY_NOTIFY_FAILED")
 
         supervised: set[asyncio.Task[object]] = {
             fatal_bus_task,

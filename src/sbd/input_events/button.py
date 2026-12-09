@@ -40,6 +40,7 @@ class ButtonInputSource:
     async def arm(self) -> None:
         if not self._started:
             raise RuntimeError("button source is not started")
+        self._pressed_at = None
         self._armed = True
 
     async def stop(self) -> None:

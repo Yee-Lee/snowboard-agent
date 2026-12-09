@@ -1,0 +1,6 @@
+root: /var/lib/snowboard/app
+launcher: /var/lib/snowboard/app/run.sh
+python: /var/lib/snowboard/app/.venv/bin/python
+app_config: /var/lib/snowboard/app/config.local.yaml
+ready_seconds: 180
+stop_seconds: 120

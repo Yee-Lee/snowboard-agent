@@ -28,11 +28,13 @@ import asyncio, json, os, signal
 from pathlib import Path
 def bootstrap_logging():
     pass
-async def run_app(config_path):
+async def run_app(config_path, *, on_ready=None):
     config = json.loads(Path(config_path).read_text())
     if config.get("wait"):
         stopped = asyncio.Event()
         asyncio.get_running_loop().add_signal_handler(signal.SIGINT, stopped.set)
+    if on_ready is not None:
+        on_ready()
     print(json.dumps({"pid": os.getpid(), "config": config_path,
                       "cwd": os.getcwd()}), flush=True)
     if config.get("wait"):
@@ -152,3 +154,34 @@ def test_exec_delivers_sigint_to_app_and_preserves_graceful_exit(product):
         if process.poll() is None:
             process.kill()
             process.communicate(timeout=5)
+
+
+def test_managed_launcher_writes_and_closes_ready_fd(product):
+    _, launcher, config = product
+    config.write_text('{"wait": true}')
+    read_fd, write_fd = os.pipe()
+    try:
+        try:
+            process = subprocess.Popen(
+                ["sh", str(launcher), "--python", sys.executable, "--ready-fd", str(write_fd)],
+                pass_fds=(write_fd,), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                env=dict(os.environ, ALPHA_EXPERIMENT="stale"),
+            )
+        finally:
+            os.close(write_fd)
+        try:
+            assert select.select([read_fd], [], [], 5)[0], "ready pipe did not become readable"
+            assert os.read(read_fd, 64) == b"READY\n"
+            assert select.select([read_fd], [], [], 5)[0], "App kept the ready pipe open"
+            assert os.read(read_fd, 1) == b""
+            assert process.poll() is None
+            process.send_signal(signal.SIGINT)
+            stdout, stderr = process.communicate(timeout=5)
+            assert process.returncode == 0, stderr
+            assert "graceful stop" in stdout
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate(timeout=5)
+    finally:
+        os.close(read_fd)
